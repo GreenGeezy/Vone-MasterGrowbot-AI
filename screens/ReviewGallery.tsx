@@ -3,6 +3,8 @@ import Onboarding from './Onboarding';
 import GetStartedTutorial from './GetStartedTutorial';
 import LaunchScreen from '../components/LaunchScreen';
 import OnboardingSummary from './OnboardingSummary';
+import FirstCheck from './FirstCheck';
+import TrialReminderPrompt from '../components/TrialReminderPrompt';
 import Paywall from './Paywall';
 import PremiumPaywall from './PremiumPaywall';
 import Home from './Home';
@@ -24,6 +26,10 @@ const screens=[
  ['intent','First action','A relevant starting point makes the first session useful.'],
  ['experience','Experience','Short questions replace repeated introductory slides.'],
  ['environment','Environment','Save preferences without promising a generated plan.'],
+ ['firstcheck','Free first check','A grower sees a real report on their own plant before any price.'],
+ ['firstresult','Free check result','The score and main finding are free. The care plan opens with Pro.'],
+ ['prounlock','Pro, from a check','The plan choice is about the plant they just checked.'],
+ ['reminder','Trial reminder','A clear notice before a trial renews prevents surprise charges.'],
  ['summary','Starting point','Editable choices explain what happens after subscribing.'],
  ['pro','Pro subscription','Clear pricing, benefits, and restoration support an informed purchase.'],
  ['tutorial','Tutorial','A short replayable guide helps subscribers use their tools.'],
@@ -40,6 +46,8 @@ function previewChecks() {
  const days=[6,5,4,2,0].slice(5-count);const scores=[71,74,76,81,84].slice(0,count);
  return days.map((d,i)=>{const at=new Date(Date.now()-(d+offset)*86400000);return {id:`plan-${i}`,date:at.toLocaleDateString(),createdAt:at.toISOString(),type:'Health Check',notes:'Sample check-in',imageUri:'/images/V5MasterGrowbotExamplePlant.jpg',diagnosisData:{...(sample as any),healthScore:scores[i]}};});
 }
+/** Local design fixture only: a plausible mid-severity result. It never ships in a grower-facing screen. */
+const issue={...sample,diagnosis:'Magnesium deficiency',severity:'medium',healthScore:64,healthLabel:'Good',growthStage:'Early Flower',confidence:82};
 function Preview({name}:{name:string}) {
  const level=new URLSearchParams(location.search).get('experience');
  const [profile,setProfile]=useState<UserProfile>({experience:level==='Expert'?'Expert':level==='Intermediate'?'Intermediate':'Novice',grow_mode:'Indoor',onboardingIntent:'photo',onboardingGoal:'health'});
@@ -47,9 +55,15 @@ function Preview({name}:{name:string}) {
  const [plants,setPlants]=useState<any[]>([{id:'preview-plant',name:'My plant',strain:'Example plant',imageUri:'/images/V5MasterGrowbotExamplePlant.jpg',journal:[{id:'preview-entry',date:'Oct 12, 2026',createdAt:'2026-10-12T12:00:00Z',type:'note',notes:'Saved a photo check-in. Keeping this report with my notes.',imageUri:'/images/V5MasterGrowbotExamplePlant.jpg'},...previewChecks()]}]);
  const [hint,setHint]=useState(true);
  const next=(n:string)=>setScreen(n);
- if(['welcome','sample','intent','experience','environment'].includes(screen))return <Onboarding key={screen} initialStep={['welcome','sample','intent','experience','environment'].indexOf(screen)} onComplete={p=>{setProfile(p);next('summary');}} onRestore={()=>next('pro')}/>;
+ if(['welcome','sample','intent','experience','environment'].includes(screen))return <Onboarding key={screen} initialStep={['welcome','sample','intent','experience','environment'].indexOf(screen)} onComplete={p=>{setProfile(p);next('firstcheck');}} onRestore={()=>next('pro')}/>;
  if(screen==='tutorial')return <GetStartedTutorial onComplete={()=>next('first')}/>;
  if(screen==='launch')return <LaunchScreen/>;
+ const mine={result:issue as any,image:'/images/V5MasterGrowbotExamplePlant.jpg'};
+ if(screen==='firstcheck')return <FirstCheck key="start" profile={profile} preview={{view:'start'}} onContinue={()=>next('pro')} onBack={()=>next('environment')}/>;
+ if(screen==='firstchecking')return <FirstCheck key="checking" profile={profile} preview={{view:'checking',check:mine}} onContinue={()=>next('pro')} onBack={()=>next('environment')}/>;
+ if(screen==='firstresult')return <FirstCheck key="result" profile={profile} preview={{view:'result',check:mine}} onContinue={()=>next('prounlock')} onBack={()=>next('environment')}/>;
+ if(screen==='prounlock')return <Paywall profile={profile} entryPoint="first_check" firstCheck={mine} onPurchase={()=>next('first')} onClose={()=>next('firstresult')} onSkip={()=>next('firstresult')}/>;
+ if(screen==='reminder')return <><JourneyFrame title="Your full report"/><TrialReminderPrompt preview={{endsAt:Date.now()+3*86400000,willRenew:true}}/></>;
  if(screen==='summary')return <OnboardingSummary profile={profile} onContinue={()=>next('pro')} onEdit={s=>next(['welcome','sample','intent','experience','environment'][s])}/>;
  if(screen==='pro')return <Paywall profile={profile} onPurchase={()=>next('first')} onClose={()=>next('summary')} onSkip={()=>next('summary')}/>;
  if(screen==='premium')return <PremiumPaywall profile={profile} onClose={()=>next('journal')} onUnlocked={()=>next('journal')}/>;

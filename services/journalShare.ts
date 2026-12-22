@@ -19,3 +19,10 @@ export function journalShareSummary(entry: any): AnalysisShareSummary | null {
   if (!candidate || !['photo', 'video'].includes(candidate.kind) || typeof candidate.headline !== 'string' || !candidate.headline.trim() || typeof candidate.score !== 'number' || !Number.isFinite(candidate.score) || candidate.score < 0 || candidate.score > 100) return null;
   return { kind: candidate.kind, headline: candidate.headline, score: candidate.score, imageUrl: entry.image || entry.imageUri || undefined };
 }
+
+/** Saved reports are stored with light markdown. Show words, not symbols. */
+export const plainNote = (notes?: string): string => (notes || '').replace(/\*\*(.+?)\*\*/g, '$1');
+export function journalPreview(entry: any): string {
+  const report = journalShareSummary(entry);
+  return report ? `${report.headline}\nHealth score ${Math.round(report.score)}/100` : plainNote(entry?.notes) || 'Photo note';
+}

@@ -18,12 +18,16 @@ import { planBenefit, trialDuration, proPurchaseLabel } from '../services/planCo
 import type { UserProfile } from '../types';
 import { growerBenefits } from '../services/growerBenefits';
 import { readOnboarding } from '../services/onboardingState';
+import { lockedParts, type FirstCheck } from '../services/firstCheck';
 
 interface PaywallProps {
   profile?: Partial<UserProfile> | null;
   onClose: () => void;
   onPurchase: () => void;
   onSkip: () => void;
+  /** The grower's own free check. Shown so the plan choice is about their plant. */
+  firstCheck?: FirstCheck | null;
+  entryPoint?: 'first_check' | 'example' | 'returning';
 }
 
 // RevenueCat product IDs for reference (not entitlement checks):
@@ -97,9 +101,9 @@ function parsePackagePrice(pkg?: PurchasesPackage): number | null {
   return null; // Localized formatted strings are not safe numeric input.
 }
 
-const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile }) => {
+const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile, firstCheck, entryPoint = 'returning' }) => {
   const benefits = growerBenefits(profile || readOnboarding().profile);
-  useEffect(()=>{recordEvent('paywall_view','pro');},[]);
+  useEffect(()=>{recordEvent('paywall_view','pro',{entry_point:entryPoint});},[]);
   const [selectedPkgIdentifier, setSelectedPkgIdentifier] = useState<string | null>(null);
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -108,6 +112,8 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile }) => {
   const [error, setError] = useState<string | null>(null);
   const [trialEligibleProductIds, setTrialEligibleProductIds] = useState<string[]>([]);
   const [pending,setPending] = useState(false);
+  const [weeklyOffer,setWeeklyOffer] = useState(false);
+  const weeklyOffered = useRef(false);
   const [testimonialIndex, setTestimonialIndex] = useState(0);
 
   useEffect(() => {
@@ -183,8 +189,8 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile }) => {
 
   useEffect(() => { loadProducts(); }, [loadProducts]);
 
-  const handleStartTrial = async () => {
-    if (!selectedPkgIdentifier || purchaseOperation.current || pending) return;
+  const handleStartTrial = async (packageId: string | null = selectedPkgIdentifier) => {
+    if (!packageId || purchaseOperation.current || pending) return;
     purchaseOperation.current = true;
     setIsPurchasing(true);
     setError(null);
@@ -195,7 +201,7 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile }) => {
       }
 
       const { Purchases } = await import('@revenuecat/purchases-capacitor');
-      const pkg = packages.find(p => p.identifier === selectedPkgIdentifier);
+      const pkg = packages.find(p => p.identifier === packageId);
       if (!pkg) { setError('Selected plan unavailable'); return; }
 
       const productId = String(pkg.product.identifier || '');
@@ -243,6 +249,10 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile }) => {
       const cancelled=e.userCancelled===true||Number(e.code)===1;
       recordEvent(cancelled?'purchase_cancelled':'purchase_failed','pro',{error_category:cancelled?'cancelled':String(e.code||'unknown')});
       if(cancelled||[3,4,5].includes(Number(e.code))){await markProPurchasePending(false);setPending(false);}
+      // Closing the yearly sheet often means the yearly price, not the app. Offer the smaller plan once.
+      if(cancelled&&!weeklyOffered.current&&packages.find(p=>p.identifier===packageId)?.packageType==='ANNUAL'&&packages.some(p=>p.packageType==='WEEKLY')){
+        weeklyOffered.current=true;setWeeklyOffer(true);recordEvent('paywall_view','pro',{entry_point:'weekly_offer'});
+      }
       if (!cancelled) {
         console.error('Purchase Error:', e);
         setError(e.message || 'Purchase failed. Please try again.');
@@ -304,6 +314,14 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile }) => {
     trialEligibleProductIds.includes(selectedPkg.product.identifier)
   );
   const annualPkg = packages.find((p: any) => p.packageType === 'ANNUAL');
+  const weeklyPkg = packages.find((p: any) => p.packageType === 'WEEKLY');
+  const weeklyTrial = weeklyPkg && weeklyPkg.product.introPrice?.price === 0 && trialEligibleProductIds.includes(weeklyPkg.product.identifier) ? trialDuration(weeklyPkg.product.introPrice) : null;
+  const takeWeekly = () => {
+    if (!weeklyPkg) return;
+    setWeeklyOffer(false);setSelectedPkgIdentifier(weeklyPkg.identifier);
+    recordEvent('plan_selected','pro',{entry_point:'weekly_offer',product_id:String(weeklyPkg.product.identifier||'')});
+    void handleStartTrial(weeklyPkg.identifier);
+  };
   const monthlyPkg = packages.find((p: any) => p.packageType === 'MONTHLY');
 
   const getAnnualValueText = () => {
@@ -403,13 +421,15 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile }) => {
         <header className="subscription-hero bg-gradient-to-br from-green-950 to-emerald-800 text-white px-5 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-4">
           <button aria-label="Back" disabled={isPurchasing} onClick={onClose} className="mb-3 min-h-11 px-3 rounded-full border border-white/30 text-sm">Back</button>
           <p className="text-xs font-bold tracking-widest text-emerald-200 mb-2">MASTERGROWBOT AI PRO</p>
-          <h1 className="text-2xl font-black leading-tight">{benefits.headline}</h1>
-          <p className="text-xs text-emerald-100 mt-2">{benefits.description}</p>
+          <h1 className="text-2xl font-black leading-tight">{firstCheck ? 'Open your full care plan.' : benefits.headline}</h1>
+          {firstCheck ? <div className="paywall-plant" data-testid="paywall-plant"><img src={firstCheck.image} alt="Your plant"/><div><strong>{firstCheck.result.diagnosis}</strong><span>Health score {Math.round(firstCheck.result.healthScore)}/100 · {firstCheck.result.growthStage}</span></div></div>
+            : <p className="text-xs text-emerald-100 mt-2">{benefits.description}</p>}
         </header>
         <div className="subscription-content px-5 py-4">
-          <div className="paywall-guide"><Growbot size="md" mood="happy"/><p>Put your next step into action.<span>Pro includes photo reports, your journal, and strain references.</span></p></div><h2 className="text-sm font-bold text-slate-900 mb-3">Choose your Pro plan</h2>
+          {firstCheck ? <ul className="paywall-unlocks" aria-label="What opens now">{lockedParts(firstCheck.result).slice(0,3).map(part => <li key={part}><Check size={17} aria-hidden="true"/>{part}</li>)}</ul>
+            : <div className="paywall-guide"><Growbot size="md" mood="happy"/><p>Put your next step into action.<span>Pro includes photo reports, your journal, and strain references.</span></p></div>}<h2 className="text-sm font-bold text-slate-900 mb-3">Choose your Pro plan</h2>
           <div className="space-y-3" aria-label="Pro billing period">
-            {packages.map(pkg => {
+            {[...packages].sort((a, b) => Number(b.packageType === 'ANNUAL') - Number(a.packageType === 'ANNUAL')).map(pkg => {
               const selected = pkg.identifier === selectedPkgIdentifier;
               const period = pkg.packageType === 'WEEKLY' ? 'week' : pkg.packageType === 'ANNUAL' ? 'year' : 'month';
               const meta = getPlanMeta(pkg);
@@ -421,7 +441,7 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile }) => {
           </div>
           {trialEligible && selectedPkg && <ol className="trial-timeline" aria-label="How your free trial works">
             <li><span aria-hidden="true">1</span><p><strong>Today</strong>Full Pro access. No charge today.</p></li>
-            <li><span aria-hidden="true">2</span><p><strong>During your trial</strong>Start your 7-day grow plan: check a plant, then re-check to see its score change.</p></li>
+            <li><span aria-hidden="true">2</span><p><strong>Before it ends</strong>Turn on a reminder and we’ll tell you while there’s still time to cancel.</p></li>
             <li><span aria-hidden="true">3</span><p><strong>After {trialDuration(selectedPkg.product.introPrice)}</strong>{selectedPkg.product.priceString} per {selectedPkg.packageType === 'WEEKLY' ? 'week' : selectedPkg.packageType === 'ANNUAL' ? 'year' : 'month'} unless you cancel at least 24 hours before the trial ends.</p></li>
           </ol>}
 
@@ -434,8 +454,9 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile }) => {
         </div>
       </div>
       <footer className="shrink-0 border-t border-slate-200 bg-white px-5 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]">
+        {trialEligible && <p className="paywall-today"><Check size={16} aria-hidden="true"/>No payment due today</p>}
         <p className="text-center text-xs text-slate-700 mb-2 font-semibold">{getSubtext()}</p>
-        <button disabled={isPurchasing || (!pending&&!selectedPkgIdentifier)} onClick={pending?checkPending:handleStartTrial} className="w-full min-h-12 rounded-2xl bg-emerald-800 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-50">{isPurchasing ? 'Confirming your subscription…' : pending ? 'Check subscription status' : proPurchaseLabel(trialEligible, selectedPkg?.product.introPrice)}{!isPurchasing && <ArrowRight size={18}/>}</button>
+        <button disabled={isPurchasing || (!pending&&!selectedPkgIdentifier)} onClick={()=>pending?checkPending():handleStartTrial()} className="w-full min-h-12 rounded-2xl bg-emerald-800 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-50">{isPurchasing ? 'Confirming your subscription…' : pending ? 'Check subscription status' : proPurchaseLabel(trialEligible, selectedPkg?.product.introPrice)}{!isPurchasing && <ArrowRight size={18}/>}</button>
         {pending&&<button onClick={()=>openLink('https://apps.apple.com/account/subscriptions')} className="journey-text-button">Open Apple Subscriptions</button>}
         {pending&&error&&<button className="block min-h-11 text-xs underline mx-auto" onClick={async()=>{await markProPurchasePending(false);setPending(false);setError('Before purchasing again, confirm Apple Subscriptions shows no active or pending Pro plan.');}}>Apple shows no plan? Choose a plan again</button>}
         <p className="text-xs text-center text-slate-600 mt-2">Manage or cancel in Apple Subscriptions.</p>
@@ -445,6 +466,12 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile }) => {
           <button onClick={() => openLink('https://www.mastergrowbot.com/privacy-policy')} className="min-h-11 underline">Privacy</button>
         </div>
       </footer>
+      {weeklyOffer && weeklyPkg && <div className="reminder-scrim" role="dialog" aria-modal="true" aria-labelledby="weekly-offer-title" data-testid="weekly-offer"><div className="reminder-sheet">
+        <h2 id="weekly-offer-title">Not ready for a year? Start with a week.</h2>
+        <p>You get the same Pro tools. {weeklyTrial ? `${weeklyTrial} free, then ` : ''}<strong>{weeklyPkg.product.priceString} per week</strong>. Auto-renews until you cancel in Apple Subscriptions.</p>
+        <button type="button" className="journey-primary" onClick={takeWeekly}>{weeklyTrial ? 'Start weekly free trial' : 'Start weekly plan'}</button>
+        <button type="button" className="journey-text-button" onClick={()=>setWeeklyOffer(false)}>Back to all plans</button>
+      </div></div>}
     </div>
   );
 
@@ -591,7 +618,7 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile }) => {
       {/* ===== STICKY BOTTOM CTA ===== */}
       <div className="flex-shrink-0 bg-white/90 backdrop-blur-md border-t border-gray-100 p-5 pb-8 z-50">
         <button
-          onClick={handleStartTrial}
+          onClick={() => handleStartTrial()}
           disabled={isPurchasing || !selectedPkgIdentifier}
           className="w-full bg-gradient-to-r from-green-600 to-emerald-600 text-white font-black text-[17px] py-4 rounded-2xl shadow-lg shadow-green-200/50 flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50 disabled:shadow-none"
         >

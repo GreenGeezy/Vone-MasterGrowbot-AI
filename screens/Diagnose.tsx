@@ -64,6 +64,10 @@ interface DiagnoseProps {
   initialVideo?: boolean;
   previewResult?: ExtendedDiagnosisResult;
   previewImage?: string;
+  /** A report finished before subscribing. It opens in full, once. */
+  initialReport?: { result: ExtendedDiagnosisResult; image: string } | null;
+  /** The report was saved, closed, or replaced, so it can stop reopening. */
+  onInitialReportDone?: () => void;
 }
 
 const RecoveryChecklist = ({ steps, themeColor, onAddTask }: { steps: string[], themeColor: string, onAddTask?: (t: string) => void }) => {
@@ -101,7 +105,7 @@ const LOADING_PHRASES = [
   "Building your custom care plan..."
 ];
 
-const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onAddTask, defaultProfile, onAddPlant, initialVideo=false, previewResult, previewImage: previewPhoto }) => {
+const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onAddTask, defaultProfile, onAddPlant, initialVideo=false, previewResult, previewImage: previewPhoto, initialReport, onInitialReportDone }) => {
   const mediaLock = useRef(false);
   const saveLock = useRef(false);
   const [pickingMedia, setPickingMedia] = useState<'camera' | 'photos' | null>(null);
@@ -113,10 +117,11 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
   useEffect(()=>{if(suggestPremium&&!premiumMember){markPremiumSuggested();recordEvent('premium_entry_view','video',{entry_point:'report'});}},[suggestPremium,premiumMember]);
   useEffect(()=>{if(Capacitor.getPlatform()==='ios')void import('@revenuecat/purchases-capacitor').then(({Purchases})=>Purchases.getCustomerInfo()).then(({customerInfo})=>setPremiumMember(hasPremiumAccess(customerInfo))).catch(()=>{});},[]);
   const isLocalReview=import.meta.env.DEV && location.pathname.startsWith('/review');
-  const [image, setImage] = useState<string | null>(isLocalReview?previewPhoto||null:null);
+  const [image, setImage] = useState<string | null>(initialReport?.image || (isLocalReview?previewPhoto||null:null));
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<ExtendedDiagnosisResult | null>(isLocalReview?previewResult||null:null);
+  const [result, setResult] = useState<ExtendedDiagnosisResult | null>(initialReport?.result || (isLocalReview?previewResult||null:null));
+  useEffect(() => { if (initialReport) notePhotoReport(); }, []);
   useEffect(() => {
     if (!result) return;
     (document.activeElement as HTMLElement | null)?.blur();
@@ -293,6 +298,7 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
         userProfile: defaultProfile || { experience: 'Novice' } as UserProfile // Fallback
       });
       setResult(diagnosis);
+      onInitialReportDone?.();
       recordEvent('analysis_complete','photo');
       notePhotoReport();
       setSuggestPremium(canSuggestPremium(diagnosis.severity));
@@ -336,7 +342,8 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
         notes: formatDiagnosisReport(result), image, diagnosisData: result,
       });
       if (saved === false) throw new Error('Not saved');
-      // Rating request after the second saved report: finished work, not mid-reading.
+      onInitialReportDone?.();
+      // Rating request after the first saved report: finished work, not mid-reading.
       if (noteSavedReport()) setTimeout(() => void requestSavedReportReview(), 1500);
       if (result.healthScore < 70 && onAddTask) {
         try {
@@ -392,7 +399,7 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
       <div className="health-report bg-gray-50 min-h-screen pb-[120px] font-sans">
         <div className="health-report-header sticky top-0 z-[60] bg-white/90 backdrop-blur px-6 py-4 flex justify-between items-center shadow-sm">
           <div className="flex items-center gap-2 text-gray-800 font-black uppercase text-xs tracking-widest"><Activity size={16} className={themeColor} /> Health Report</div>
-          <button aria-label="Close report" onClick={() => { setResult(null); setImage(null); }} className="min-h-11 min-w-11 grid place-items-center bg-gray-100 rounded-full hover:bg-gray-200"><X size={18} /></button>
+          <button aria-label="Close report" onClick={() => { onInitialReportDone?.(); setResult(null); setImage(null); }} className="min-h-11 min-w-11 grid place-items-center bg-gray-100 rounded-full hover:bg-gray-200"><X size={18} /></button>
         </div>
 
         <div className="p-6 space-y-6 max-w-lg mx-auto">

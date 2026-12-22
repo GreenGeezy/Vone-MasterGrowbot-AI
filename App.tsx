@@ -8,6 +8,9 @@ import LaunchScreen from "./components/LaunchScreen";
 import Onboarding from "./screens/Onboarding";
 import LegacyOnboarding from "./screens/LegacyOnboarding";
 import OnboardingSummary from "./screens/OnboardingSummary";
+import FirstCheck from "./screens/FirstCheck";
+import TrialReminderPrompt from "./components/TrialReminderPrompt";
+import { markFirstCheckOpened, readFirstCheck, type FirstCheck as FirstCheckReport } from "./services/firstCheck";
 import Home from "./screens/Home";
 import Diagnose from "./screens/Diagnose";
 import StrainSearch from "./screens/StrainSearch";
@@ -113,10 +116,13 @@ const App: React.FC = () => {
   const [firstActionHint, setFirstActionHint] = useState(false);
   const [openVideoFromJournal, setOpenVideoFromJournal] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
+  const [paywallEntry, setPaywallEntry] = useState<'first_check' | 'example' | 'returning'>('returning');
+  const [firstReport, setFirstReport] = useState<FirstCheckReport | null>(() => proFirstRelease ? readFirstCheck() : null);
   const [showAuth, setShowAuth] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const isAuthProcessing = useRef(false);
   const hasLoadedUserData = useRef(false);
+  const userDataLoad = useRef<Promise<Plant[]> | null>(null);
 
   // --- Initialization: Local-first startup, backend/subscription verification second ---
   useEffect(() => {
@@ -337,15 +343,23 @@ const App: React.FC = () => {
 
     const pendingTasks = await getPendingTasksForToday();
     if (pendingTasks) setTasks(pendingTasks);
+    return loadedPlants;
   };
 
   const runLoadUserDataInBackground = () => {
     if (hasLoadedUserData.current) return;
     hasLoadedUserData.current = true;
-    void loadUserData().catch((e) => {
+    userDataLoad.current = loadUserData().catch((e) => {
       console.warn("[App] Background user data hydration failed:", e);
       hasLoadedUserData.current = false;
+      return [];
     });
+  };
+  /** A report can be saved seconds after subscribing, before the starter plant has loaded. */
+  const firstPlantId = async (): Promise<string | undefined> => {
+    if (plants[0]) return plants[0].id;
+    runLoadUserDataInBackground();
+    return (await userDataLoad.current)?.[0]?.id;
   };
 
   // --- AUTH SUCCESS (after purchase) ---
@@ -381,7 +395,7 @@ const App: React.FC = () => {
 
   const handleAddJournalEntry = async (entry: any, plantIdOverride?: string) =>
     runAction("new-entry", async () => {
-      const targetPlantId = plantIdOverride || entry.plantId || plants[0]?.id;
+      const targetPlantId = plantIdOverride || entry.plantId || await firstPlantId();
       if (!targetPlantId) throw new Error("Select a plant first");
       const newEntry = {
         ...entry,
@@ -550,6 +564,11 @@ const App: React.FC = () => {
   const handleSummaryContinue = () => {
     setShowPaywall(true);
   };
+  const handleFirstCheckContinue = (from: 'first_check' | 'example') => {
+    setPaywallEntry(from);
+    setShowPaywall(true);
+  };
+  const editAnswers = (step: number) => { setOnboardingEditStep(step); writeOnboarding({ ...readOnboarding(), step }); setOnboardingStatus(OnboardingStep.QUIZ_EXPERIENCE); localStorage.setItem(LS_ONBOARDING_STATUS, OnboardingStep.QUIZ_EXPERIENCE); };
 
   // CRITICAL FIX: After purchase, go directly to auth screen
   // Do NOT go back to summary
@@ -565,8 +584,11 @@ const App: React.FC = () => {
       setOnboardingStatus(OnboardingStep.COMPLETED);
       localStorage.setItem(LS_ONBOARDING_STATUS, OnboardingStep.COMPLETED);
       completeOnboarding(); setFirstActionHint(false);
-      setShowTutorial(profile.tutorialVersion !== TUTORIAL_VERSION);
-      setCurrentTab(initialDestination(updated));
+      const report = readFirstCheck();
+      // A grower who just unlocked their own report sees that report first. The tutorial stays in Profile.
+      setFirstReport(report);
+      setShowTutorial(!report && profile.tutorialVersion !== TUTORIAL_VERSION);
+      setCurrentTab(report ? AppScreen.DIAGNOSE : initialDestination(updated));
       runLoadUserDataInBackground();
     } else setShowAuth(true);
   };
@@ -641,6 +663,8 @@ const App: React.FC = () => {
       return (
         <ErrorBoundary>
           <Paywall profile={userProfile}
+            entryPoint={paywallEntry}
+            firstCheck={paywallEntry === 'first_check' ? readFirstCheck() : null}
             onClose={() => setShowPaywall(false)}
             onPurchase={handlePaywallPurchase}
             onSkip={() => {}}
@@ -648,12 +672,17 @@ const App: React.FC = () => {
         </ErrorBoundary>
       );
     }
+    if (proFirstRelease) return (
+      <ErrorBoundary>
+        <FirstCheck profile={userProfile} onContinue={handleFirstCheckContinue} onBack={() => editAnswers(4)} />
+      </ErrorBoundary>
+    );
     return (
       <ErrorBoundary>
         <OnboardingSummary
           profile={userProfile}
           onContinue={handleSummaryContinue}
-          onEdit={(step) => { setOnboardingEditStep(step); writeOnboarding({ ...readOnboarding(), step }); setOnboardingStatus(OnboardingStep.QUIZ_EXPERIENCE); localStorage.setItem(LS_ONBOARDING_STATUS, OnboardingStep.QUIZ_EXPERIENCE); }}
+          onEdit={editAnswers}
         />
       </ErrorBoundary>
     );
@@ -714,6 +743,7 @@ const App: React.FC = () => {
   // 7. MAIN APP (onboarding completed, tutorial done or skipped)
   return (
     <div className="app-shell bg-surface">
+      <TrialReminderPrompt />
       <ErrorBoundary>
         <div className="app-content" ref={appContent}>
           {currentTab === AppScreen.HOME && (
@@ -737,6 +767,8 @@ const App: React.FC = () => {
           {currentTab === AppScreen.DIAGNOSE && (
             browseSavedData ? <Paywall profile={userProfile} onClose={()=>setCurrentTab(AppScreen.JOURNAL)} onPurchase={handlePaywallPurchase} onSkip={()=>setCurrentTab(AppScreen.JOURNAL)}/> : <Diagnose
               initialVideo={openVideoFromJournal}
+              initialReport={firstReport}
+              onInitialReportDone={() => { markFirstCheckOpened(); setFirstReport(null); }}
               onSaveToJournal={handleAddJournalEntry}
               onAddTask={handleAddTask}
               plant={plants[0]}

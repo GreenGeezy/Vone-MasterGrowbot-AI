@@ -1,7 +1,7 @@
 {
   "name": "mastergrowbot-ai",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,7 +13,7 @@
     "test:premium": "node --test scripts/premium-catalog.test.mjs scripts/video-visual-result.test.mjs scripts/premium-backend.test.mjs scripts/premium-recovery.test.mjs scripts/premium-access.test.mjs",
     "test:sharing": "node --test scripts/analysis-share.test.mjs scripts/journal-share.test.mjs",
     "test:library": "node --test scripts/premium-library.test.mjs",
-    "test:growth": "node --test scripts/growth-reliability.test.mjs scripts/grow-plan.test.mjs"
+    "test:growth": "node --test scripts/growth-reliability.test.mjs scripts/grow-plan.test.mjs scripts/first-check.test.mjs"
   },
   "dependencies": {
     "@capacitor-community/in-app-review": "^6.0.0",
@@ -26,6 +26,7 @@
     "@capacitor/filesystem": "6.0.4",
     "@capacitor/haptics": "^6.0.3",
     "@capacitor/ios": "^6.0.0",
+    "@capacitor/local-notifications": "^6.1.3",
     "@capacitor/preferences": "^6.0.4",
     "@capacitor/share": "^6.0.4",
     "@capacitor/splash-screen": "^6.0.0",

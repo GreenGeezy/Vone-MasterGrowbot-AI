@@ -2,12 +2,12 @@ import { Capacitor } from '@capacitor/core';
 import { recordEvent } from './premiumLibrary';
 
 /**
- * Ask for an App Store rating after the second report a grower chooses to save:
+ * Ask for an App Store rating after the first report a grower chooses to save:
  * a moment of completed work, never mid-reading, onboarding, or a paywall.
  * Technical trigger only. Never selected by plant health, score, or sentiment.
  */
 export const REVIEW_KEY = 'mg_ios_review_v2';
-const REQUIRED_SAVES = 2;
+const REQUIRED_SAVES = 1;
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 export function noteSavedReport(store: Store = localStorage): boolean {
