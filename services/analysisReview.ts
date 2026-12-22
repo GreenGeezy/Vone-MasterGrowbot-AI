@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 
 /**
- * Ask Google Play for a rating after the second report a grower chooses to save:
+ * Ask Google Play for a rating after the first report a grower chooses to save:
  * a moment of completed work, never mid-reading, during onboarding, or on a paywall.
  * Technical trigger only. Never selected by plant health, score, or sentiment.
  */
@@ -11,7 +11,7 @@ export const REVIEW_STATE_KEY = 'android_saved_report_review_v2';
 /** Builds up to 2.0 asked after the third completed analysis. */
 export const LEGACY_REVIEW_STATE_KEY = 'android_analysis_review_v1';
 export const REVIEW_SAVE_DELAY_MS = 1_500;
-const REQUIRED_SAVES = 2;
+const REQUIRED_SAVES = 1;
 
 function readState(storage: ReviewStorage): ReviewState {
   const raw = storage.getItem(REVIEW_STATE_KEY);

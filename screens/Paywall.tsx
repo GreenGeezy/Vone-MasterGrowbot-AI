@@ -6,17 +6,20 @@ import Growbot from '../components/Growbot';
 import PaywallTestimonials from '../components/PaywallTestimonials';
 import {growerBenefits} from '../services/growerBenefits';
 import {readOnboarding} from '../services/onboardingState';
+import {lockedParts,type FirstCheck} from '../services/firstCheck';
 import {annualComparison} from '../services/androidPlans';
 import {configureRevenueCat,loadRevenueCatPlans,purchaseRevenueCatPlan,restoreRevenueCatPurchases,hasVerifiedSubscription,getStartupSubscriptionStatus,getRevenueCatUserFacingError} from '../services/revenueCatService';
 import {pendingProPurchase,markProPurchasePending} from '../services/proPurchaseRecovery';
 import {recordEvent,setAnalyticsReceipt} from '../services/conversionEvents';
 import {PLAY_SUBSCRIPTIONS_URL} from '../services/support';
 import type {UserProfile} from '../types';
-export default function Paywall({profile,onClose,onPurchase}:{profile?:Partial<UserProfile>|null;onClose:()=>void;onPurchase:()=>void;onSkip:()=>void}) {
+export default function Paywall({profile,onClose,onPurchase,firstCheck,entryPoint='returning'}:{profile?:Partial<UserProfile>|null;onClose:()=>void;onPurchase:()=>void;onSkip:()=>void;firstCheck?:FirstCheck|null;entryPoint?:'first_check'|'example'|'returning'}) {
  const benefits=growerBenefits(profile||readOnboarding().profile);
  const [packages,setPackages]=useState<any[]>([]),[selectedPkgIdentifier,setSelectedPkgIdentifier]=useState<string|null>(null);
  const [loading,setLoading]=useState(true),[isPurchasing,setIsPurchasing]=useState(false),[pending,setPending]=useState(false),[error,setError]=useState<string|null>(null);
  const operation=useRef(false);
+ const [weeklyOffer,setWeeklyOffer]=useState(false);
+ const weeklyOffered=useRef(false);
  const loadProducts=useCallback(async(recover=false)=>{
   setLoading(true);setError(null);
   try {
@@ -31,7 +34,7 @@ export default function Paywall({profile,onClose,onPurchase}:{profile?:Partial<U
    setPackages(plans);setSelectedPkgIdentifier((plans.find(p=>p.packageType==='ANNUAL')||plans[0]).identifier);
   } catch(e) {setError(getRevenueCatUserFacingError(e).message);}finally{setLoading(false);}
  },[]);
- useEffect(()=>{void loadProducts();recordEvent('paywall_view','pro');},[loadProducts]);
+ useEffect(()=>{void loadProducts();recordEvent('paywall_view','pro',{entry_point:entryPoint});},[loadProducts]);
  const productMeta=(plan:any):Record<string,string>=>{const id=String(plan?.product?.identifier||plan?.identifier||'');return id?{product_id:id}:{};};
  const finish=async(info:any,plan?:any)=>{if(!hasVerifiedSubscription(info))return false;await markProPurchasePending(false);setPending(false);setAnalyticsReceipt(info);recordEvent('purchase_success','pro',{outcome:'entitlement_verified',...productMeta(plan)});onPurchase();return true;};
  const checkPending=async()=>{
@@ -39,8 +42,8 @@ export default function Paywall({profile,onClose,onPurchase}:{profile?:Partial<U
   try {const result=await getStartupSubscriptionStatus();if(!await finish(result.customerInfo))setError('Google Play has not confirmed access yet. Check your subscription or restore purchases.');}
   catch{setError('Subscription verification could not finish. Please retry.');}finally{operation.current=false;setIsPurchasing(false);}
  };
- const handleStartTrial=async()=>{
-  if(operation.current||pending)return;const plan=packages.find(p=>p.identifier===selectedPkgIdentifier);if(!plan)return;
+ const handleStartTrial=async(planId:string|null=selectedPkgIdentifier)=>{
+  if(operation.current||pending)return;const plan=packages.find(p=>p.identifier===planId);if(!plan)return;
   operation.current=true;setIsPurchasing(true);setError(null);
   try {
    if(!Capacitor.isNativePlatform()) {if(import.meta.env.DEV)onPurchase();return;}
@@ -53,6 +56,8 @@ export default function Paywall({profile,onClose,onPurchase}:{profile?:Partial<U
    // Only an explicit cancellation is proof that this purchase did not complete.
    if(cancelled){await markProPurchasePending(false);setPending(false);}else setError('Google Play could not confirm the purchase. Check subscription status or restore before trying again.');
    recordEvent(cancelled?'purchase_cancelled':'purchase_failed','pro',{error_category:cancelled?'cancelled':String(e.code||'unknown'),...productMeta(plan)});
+   // Closing the yearly sheet often means the yearly price, not the app. Offer the smaller plan once.
+   if(cancelled&&!weeklyOffered.current&&plan.packageType==='ANNUAL'&&packages.some(p=>p.packageType==='WEEKLY')){weeklyOffered.current=true;setWeeklyOffer(true);recordEvent('paywall_view','pro',{entry_point:'weekly_offer'});}
   }finally{operation.current=false;setIsPurchasing(false);}
  };
  const handleRestore=async()=>{
@@ -62,6 +67,8 @@ export default function Paywall({profile,onClose,onPurchase}:{profile?:Partial<U
  };
  const openLink=async(url:string)=>{try{await Browser.open({url});}catch{window.open(url,'_blank','noopener,noreferrer');}};
  const selectedPkg=packages.find(p=>p.identifier===selectedPkgIdentifier),trialEligible=selectedPkg?.trialDays===3;
+ const weeklyPkg=packages.find(p=>p.packageType==='WEEKLY'),weeklyTrial=weeklyPkg?.trialDays===3;
+ const takeWeekly=()=>{if(!weeklyPkg)return;setWeeklyOffer(false);setSelectedPkgIdentifier(weeklyPkg.identifier);recordEvent('plan_selected','pro',{entry_point:'weekly_offer',...productMeta(weeklyPkg)});void handleStartTrial(weeklyPkg.identifier);};
  const comparison=annualComparison(packages.find(p=>p.packageType==='ANNUAL'),packages.find(p=>p.packageType==='WEEKLY'));
  const getPlanMeta=(pkg:any)=>pkg.packageType==='ANNUAL'?{badge:comparison.badge,subtext:comparison.subtext||'Support your full grow cycle'}:{badge:null,subtext:'Try a focused check-in this week'};
  const getSubtext=()=>selectedPkg?(trialEligible?'3 days free, then ':'Auto-renews at ')+selectedPkg.product.priceString+'/'+(selectedPkg.packageType==='ANNUAL'?'year':'week')+'. Auto-renews unless canceled.':'';
@@ -73,13 +80,15 @@ export default function Paywall({profile,onClose,onPurchase}:{profile?:Partial<U
         <header className="subscription-hero bg-gradient-to-br from-green-950 to-emerald-800 text-white px-5 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-4">
           <button aria-label="Back" disabled={isPurchasing} onClick={onClose} className="mb-3 min-h-11 px-3 rounded-full border border-white/30 text-sm">Back</button>
           <p className="text-xs font-bold tracking-widest text-emerald-200 mb-2">MASTERGROWBOT AI PRO</p>
-          <h1 className="text-2xl font-black leading-tight">{benefits.headline}</h1>
-          <p className="text-xs text-emerald-100 mt-2">{benefits.description}</p>
+          <h1 className="text-2xl font-black leading-tight">{firstCheck ? 'Open your full care plan.' : benefits.headline}</h1>
+          {firstCheck ? <div className="paywall-plant" data-testid="paywall-plant"><img src={firstCheck.image} alt="Your plant"/><div><strong>{firstCheck.result.diagnosis}</strong><span>Health score {Math.round(firstCheck.result.healthScore)}/100 · {firstCheck.result.growthStage}</span></div></div>
+            : <p className="text-xs text-emerald-100 mt-2">{benefits.description}</p>}
         </header>
         <div className="subscription-content px-5 py-4">
-          <div className="paywall-guide"><Growbot size="md" mood="happy"/><p>Put your next step into action.<span>Pro includes photo reports, a 7-day grow plan, your journal, and strain references.</span></p></div><h2 className="text-sm font-bold text-slate-900 mb-3">Choose your Pro plan</h2>
+          {firstCheck ? <ul className="paywall-unlocks" aria-label="What opens now">{lockedParts(firstCheck.result).slice(0,3).map(part => <li key={part}><Check size={17} aria-hidden="true"/>{part}</li>)}</ul>
+            : <div className="paywall-guide"><Growbot size="md" mood="happy"/><p>Put your next step into action.<span>Pro includes photo reports, a 7-day grow plan, your journal, and strain references.</span></p></div>}<h2 className="text-sm font-bold text-slate-900 mb-3">Choose your Pro plan</h2>
           <div className="space-y-3" aria-label="Pro billing period">
-            {packages.map(pkg => {
+            {[...packages].sort((a,b) => Number(b.packageType==='ANNUAL')-Number(a.packageType==='ANNUAL')).map(pkg => {
               const selected = pkg.identifier === selectedPkgIdentifier;
               const period = pkg.packageType === 'WEEKLY' ? 'week' : 'year';
               const meta = getPlanMeta(pkg);
@@ -103,8 +112,9 @@ export default function Paywall({profile,onClose,onPurchase}:{profile?:Partial<U
         </div>
       </div>
       <footer className="shrink-0 border-t border-slate-200 bg-white px-5 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]">
+        {trialEligible && <p className="paywall-today"><Check size={16} aria-hidden="true"/>No payment due today</p>}
         <p className="text-center text-xs text-slate-700 mb-2 font-semibold">{getSubtext()}</p>
-        <button disabled={isPurchasing || (!pending&&!selectedPkgIdentifier)} onClick={pending?checkPending:handleStartTrial} className="w-full min-h-12 rounded-2xl bg-emerald-800 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-50">{isPurchasing ? 'Confirming your subscription…' : pending ? 'Check subscription status' : trialEligible ? 'Start 3-Day Free Trial' : 'Continue'}{!isPurchasing && <ArrowRight size={18}/>}</button>
+        <button disabled={isPurchasing || (!pending&&!selectedPkgIdentifier)} onClick={()=>pending?checkPending():handleStartTrial()} className="w-full min-h-12 rounded-2xl bg-emerald-800 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-50">{isPurchasing ? 'Confirming your subscription…' : pending ? 'Check subscription status' : trialEligible ? 'Start 3-Day Free Trial' : 'Continue'}{!isPurchasing && <ArrowRight size={18}/>}</button>
         {pending&&<button onClick={()=>openLink('https://play.google.com/store/account/subscriptions?sku=mastergrowbot_pro&package=com.mastergrowbot.app')} className="journey-text-button">Open Google Play subscriptions</button>}
         {pending&&error&&<button className="block min-h-11 text-xs underline mx-auto" onClick={async()=>{await markProPurchasePending(false);setPending(false);setError('Before purchasing again, confirm Google Play subscriptions shows no active or pending Pro plan.');}}>Google Play shows no plan? Choose a plan again</button>}
         <button onClick={() => openLink(PLAY_SUBSCRIPTIONS_URL)} className="block mx-auto text-xs text-center text-slate-600 mt-2 min-h-11 underline">Manage or cancel in Google Play</button>
@@ -114,6 +124,12 @@ export default function Paywall({profile,onClose,onPurchase}:{profile?:Partial<U
           <button onClick={() => openLink('https://www.mastergrowbot.com/privacy-policy')} className="min-h-11 underline">Privacy</button>
         </div>
       </footer>
+      {weeklyOffer && weeklyPkg && <div className="reminder-scrim" role="dialog" aria-modal="true" aria-labelledby="weekly-offer-title" data-testid="weekly-offer"><div className="reminder-sheet">
+        <h2 id="weekly-offer-title">Not ready for a year? Start with a week.</h2>
+        <p>You get the same Pro tools. {weeklyTrial ? '3 days free, then ' : ''}<strong>{weeklyPkg.product.priceString} per week</strong>. Auto-renews until you cancel in Google Play.</p>
+        <button type="button" className="journey-primary" onClick={takeWeekly}>{weeklyTrial ? 'Start weekly free trial' : 'Start weekly plan'}</button>
+        <button type="button" className="journey-text-button" onClick={()=>setWeeklyOffer(false)}>Back to all plans</button>
+      </div></div>}
     </div>
   );
 }

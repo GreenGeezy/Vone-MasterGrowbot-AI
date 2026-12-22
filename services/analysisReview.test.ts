@@ -8,9 +8,8 @@ function storage(seed: Record<string, string> = {}) {
 const save = (s: ReturnType<typeof storage>) => noteSavedReport(s, 'android');
 
 describe('Google Play review request after saved reports', () => {
-  it('waits for the second saved report', () => {
+  it('asks after the first saved report', () => {
     const s = storage();
-    expect(save(s)).toBe(false);
     expect(save(s)).toBe(true);
   });
   it('never counts web or iOS use or invokes their review bridge', async () => {
@@ -23,7 +22,6 @@ describe('Google Play review request after saved reports', () => {
   });
   it('requests once, including concurrent calls and later saves', async () => {
     const s = storage(); const request = vi.fn().mockResolvedValue(undefined);
-    save(s);
     await requestSavedReportReview(s, 'android', request); expect(request).not.toHaveBeenCalled();
     save(s);
     await Promise.all([requestSavedReportReview(s, 'android', request), requestSavedReportReview(s, 'android', request)]);
@@ -31,7 +29,7 @@ describe('Google Play review request after saved reports', () => {
     expect(save(s)).toBe(false);
   });
   it('retains eligibility when the user leaves before the request', () => {
-    const s = storage(); save(s); expect(save(s)).toBe(true);
+    const s = storage(); expect(save(s)).toBe(true);
     expect(save(s)).toBe(true);
   });
   it('contains native failure and does not nag on the next save', async () => {

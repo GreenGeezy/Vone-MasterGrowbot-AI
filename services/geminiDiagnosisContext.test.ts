@@ -19,4 +19,15 @@ describe('diagnosis request uses explicit Plant Health context',()=>{
     expect(body.prompt).toContain('- Method: '+growMethod+'.');
     expect(body.prompt).toContain('- Strain: My selected strain');
   });
+  it('never repeats a check that timed out, and stops after three quick failures',async()=>{
+    vi.useFakeTimers();
+    try {
+      invoke.mockReset();invoke.mockImplementation(()=>new Promise(()=>{}));
+      const slow=expect(diagnosePlant('data:image/jpeg;base64,fixture',{growMethod:'Indoor'})).rejects.toThrow(/took too long/);
+      await vi.advanceTimersByTimeAsync(200000);await slow;expect(invoke).toHaveBeenCalledTimes(1);
+      invoke.mockReset();invoke.mockResolvedValue({data:null,error:new Error('offline')});
+      const down=expect(diagnosePlant('data:image/jpeg;base64,fixture',{growMethod:'Indoor'})).rejects.toThrow(/offline/);
+      await vi.advanceTimersByTimeAsync(20000);await down;expect(invoke).toHaveBeenCalledTimes(3);
+    } finally { vi.useRealTimers(); }
+  });
 });

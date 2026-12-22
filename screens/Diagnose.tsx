@@ -57,6 +57,9 @@ interface DiagnoseProps {
   onAddPlant?: (strain: any) => void;
   previewResult?: ExtendedDiagnosisResult;
   previewImage?: string;
+  /** A report finished before subscribing. It opens in full until saved, closed, or replaced. */
+  initialReport?: { result: ExtendedDiagnosisResult; image: string } | null;
+  onInitialReportDone?: () => void;
 }
 
 const RecoveryChecklist = ({ steps, themeColor, onAddTask }: { steps: string[], themeColor: string, onAddTask?: (t: string) => void }) => {
@@ -94,17 +97,17 @@ const LOADING_PHRASES = [
   "Building your custom care plan..."
 ];
 
-const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onAddTask, defaultProfile, onAddPlant, previewResult, previewImage: previewPhoto }) => {
+const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onAddTask, defaultProfile, onAddPlant, previewResult, previewImage: previewPhoto, initialReport, onInitialReportDone }) => {
   const mediaLock = useRef(false);
   const saveLock = useRef(false);
   const [pickingMedia, setPickingMedia] = useState<'camera' | 'photos' | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [savingReport, setSavingReport] = useState(false);
   const isLocalReview=import.meta.env.DEV && location.pathname.startsWith('/review');
-  const [image, setImage] = useState<string | null>(isLocalReview?previewPhoto||null:null);
+  const [image, setImage] = useState<string | null>(initialReport?.image || (isLocalReview?previewPhoto||null:null));
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<ExtendedDiagnosisResult | null>(isLocalReview?previewResult||null:null);
+  const [result, setResult] = useState<ExtendedDiagnosisResult | null>(initialReport?.result || (isLocalReview?previewResult||null:null));
   useEffect(() => {
     if (!result) return;
     (document.activeElement as HTMLElement | null)?.blur();
@@ -174,6 +177,7 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
         userProfile: { ...defaultProfile, experience: defaultProfile?.experience || 'Novice', grow_mode: growMethod } as UserProfile
       });
       setResult(diagnosis);
+      onInitialReportDone?.();
       recordEvent('analysis_complete','photo',{outcome:'success'});
 
     } catch (e: any) {
@@ -216,7 +220,8 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
         notes: formatDiagnosisReport(result), image, diagnosisData: result,
       });
       if (saved === false) throw new Error('Not saved');
-      // Ask for a rating only after completed work: the second saved report.
+      onInitialReportDone?.();
+      // Ask for a rating only after completed work: the first saved report.
       if (noteSavedReport()) setTimeout(() => { void requestSavedReportReview().then(asked => { if (asked) recordEvent('review_prompt_requested','journal'); }); }, REVIEW_SAVE_DELAY_MS);
       if (result.healthScore < 70 && onAddTask) {
         try {
@@ -273,7 +278,7 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
       <div className="health-report bg-gray-50 min-h-screen pb-[120px] font-sans">
         <div className="health-report-header sticky top-0 z-[60] bg-white/90 backdrop-blur px-6 py-4 flex justify-between items-center shadow-sm">
           <div className="flex items-center gap-2 text-gray-800 font-black uppercase text-xs tracking-widest"><Activity size={16} className={themeColor} /> Health Report</div>
-          <button aria-label="Close report" onClick={() => { setResult(null); setImage(null); }} className="min-h-11 min-w-11 grid place-items-center bg-gray-100 rounded-full hover:bg-gray-200"><X size={18} /></button>
+          <button aria-label="Close report" onClick={() => { onInitialReportDone?.(); setResult(null); setImage(null); }} className="min-h-11 min-w-11 grid place-items-center bg-gray-100 rounded-full hover:bg-gray-200"><X size={18} /></button>
         </div>
 
         <div className="p-6 space-y-6 max-w-lg mx-auto">

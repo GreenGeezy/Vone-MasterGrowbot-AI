@@ -82,8 +82,10 @@ export async function diagnosePlant(
     }
   `;
 
-  // Retry Logic for Cold Starts (Edge Function Wake-up)
-  const MAX_RETRIES = 5;
+  // Quick retries cover a cold start or a network blip. A timed-out check is never
+  // repeated: the first one may still be running, and each run is billed.
+  const MAX_RETRIES = 3;
+  let timedOut = false;
   let attempt = 0;
   let delay = 2000;
   let data, error;
@@ -92,7 +94,7 @@ export async function diagnosePlant(
     attempt++;
     // --- STRICT USER REQUIREMENT: GEMINI 3 V3 FUNCTION ---
     // --- STRICT USER REQUIREMENT: GEMINI 3 V3 FUNCTION ---
-    // Custom 60s Timeout for "Thinking" Models
+    // One deadline per check, matching the iPhone app.
     const invokePromise = supabase.functions.invoke('gemini-v3', {
       body: {
         model: CONFIG.MODELS.DIAGNOSIS,
@@ -103,7 +105,7 @@ export async function diagnosePlant(
     });
 
     const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error("Request Timed Out (60s)")), 60000)
+      setTimeout(() => { timedOut = true; reject(new Error("The check took too long. Please try again.")); }, 110000)
     );
 
     try {
@@ -122,7 +124,7 @@ export async function diagnosePlant(
     // If 404/500 from V3, it implies model issue or crash.
     // But we retry just in case of network blip.
 
-    if (attempt === MAX_RETRIES) break; // Give up after max retries
+    if (timedOut || attempt === MAX_RETRIES) break;
 
     await new Promise(resolve => setTimeout(resolve, delay));
     delay *= 2;

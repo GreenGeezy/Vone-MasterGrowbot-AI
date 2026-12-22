@@ -3,7 +3,7 @@ import NoteCreator from "../components/NoteCreator";
 import TaskRow from "../components/TaskRow";
 import TaskEditor from "../components/TaskEditor";
 import AnalysisShareDialog from '../components/AnalysisShareDialog';
-import { journalShareSummary } from '../services/journalShare';
+import { journalPreview, journalShareSummary, plainNote } from '../services/journalShare';
 import type { AnalysisShareSummary } from '../services/analysisShareCard';
 import { Share2 } from 'lucide-react';
 import { proFirstRelease } from '../services/releaseFeatures';
@@ -171,7 +171,7 @@ export default function Journal({
                 </span>
               </div>
               <p className="text-sm text-gray-800 whitespace-pre-wrap line-clamp-3 break-words">
-                {item.notes || "Photo note"}
+                {journalPreview(item)}
               </p>
               {(item.image || item.imageUri) && (
                 <img
@@ -250,7 +250,7 @@ export default function Journal({
             </div>
             <div className="overflow-y-auto p-5">
               <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-                {entry.notes}
+                {plainNote(entry.notes)}
               </p>
               {(entry.image || entry.imageUri) && (
                 <img
