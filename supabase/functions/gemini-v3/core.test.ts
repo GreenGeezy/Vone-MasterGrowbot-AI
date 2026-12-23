@@ -13,9 +13,9 @@ const jpeg = "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==";
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
 
 describe("gemini-v3 routing and multimodal contract", () => {
-  it("routes only diagnosis to Gemini 3.7", () => {
+  it("routes only diagnosis to the stronger photo model", () => {
     expect(modelListForMode("diagnosis")).toEqual([
-      "google/gemini-3.7-flash",
+      "google/gemini-4-hydrogen",
       "google/gemini-3.1-flash-lite",
       "openrouter/free",
     ]);
@@ -47,7 +47,7 @@ describe("gemini-v3 routing and multimodal contract", () => {
 
   it("falls back to 3.1 when diagnosis primary is unavailable", async () => {
     const attempt = vi.fn(async (model: string) => {
-      if (model === "google/gemini-3.7-flash") throw { status: 503 };
+      if (model === "google/gemini-4-hydrogen") throw { status: 503 };
       return "fallback analysis";
     });
     const response = await runModelFallback(modelListForMode("diagnosis"), attempt, (error: any) => error.status);
