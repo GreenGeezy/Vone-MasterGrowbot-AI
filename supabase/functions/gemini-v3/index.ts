@@ -157,7 +157,8 @@ async function generate(body: Record<string, unknown>, admin: ReturnType<typeof 
   const messages = buildMessages(body);
   // The structured video report contains several evidence and action sections. 1,100 tokens
   // could truncate valid JSON before the closing brace on detailed responses.
-  const maxTokens = mode === "diagnosis" ? 1400 : video ? 2000 : 900;
+  // Diagnosis models think before answering; 3,000 leaves room for that plus the full JSON report.
+  const maxTokens = mode === "diagnosis" ? 3000 : video ? 2000 : 900;
   let lastError: unknown;
   const deadline = Date.now() + 85000;
   for (const [index, model] of models.entries()) {
