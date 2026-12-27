@@ -6,6 +6,7 @@ import {
   CameraResultType,
   CameraSource,
 } from "@capacitor/camera";
+import { PHOTO_SETTINGS } from '../services/photoSize';
 
 const NoteCreator: React.FC<any> = ({ onSave, onClose }) => {
   const [text, setText] = useState("");
@@ -22,7 +23,7 @@ const NoteCreator: React.FC<any> = ({ onSave, onClose }) => {
     photoLock.current = true; setPickingPhoto(true); setError("");
     try {
       const photo = await CapacitorCamera.getPhoto({
-        quality: 80,
+        ...PHOTO_SETTINGS,
         resultType: CameraResultType.Base64,
         source,
       });

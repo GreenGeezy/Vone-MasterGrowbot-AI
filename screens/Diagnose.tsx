@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Camera as CameraIcon, Upload, X, Zap, Activity, CheckSquare, Square, ChevronRight, Droplet, Calendar, Scale, ShieldAlert, Wind, CheckCircle, Share2, Save, RotateCcw, ScanLine, Film, Video, Crown, Eye, RefreshCw, ArrowRight } from 'lucide-react';
-import { diagnosePlant, ExtendedDiagnosisResult } from '../services/geminiService';
+import { diagnosePlant, ExtendedDiagnosisResult, wakeUpBackend } from '../services/geminiService';
+import { PHOTO_SETTINGS } from '../services/photoSize';
+import AnalysisProgress from '../components/AnalysisProgress';
 import { Plant, Strain, UserProfile } from '../types';
 import { getCustomStrains, saveCustomStrain } from '../services/dbService';
 import { readPlantHealthSettings, savePlantHealthSettings, type GrowEnvironment } from '../services/plantHealthSettings';
@@ -87,16 +89,6 @@ const RecoveryChecklist = ({ steps, themeColor, onAddTask }: { steps: string[], 
   );
 };
 
-const LOADING_PHRASES = [
-  "Processing Plant Genetics...",
-  "Customizing to your growing goals...",
-  "Analyzing with your growing environment...",
-  "Checking leaf color and vibrancy...",
-  "Scanning for hidden stress...",
-  "Identifying nutrient needs...",
-  "Building your custom care plan..."
-];
-
 const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onAddTask, defaultProfile, onAddPlant, previewResult, previewImage: previewPhoto, initialReport, onInitialReportDone }) => {
   const mediaLock = useRef(false);
   const saveLock = useRef(false);
@@ -138,31 +130,6 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
   const [customStrainName, setCustomStrainName] = useState('');
   const [customStrainType, setCustomStrainType] = useState<'Indica' | 'Sativa' | 'Hybrid'>('Hybrid');
 
-  const [loadingText, setLoadingText] = useState(LOADING_PHRASES[0]);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-
-  // Loading Animation Loop
-  useEffect(() => {
-    let interval: any;
-    if (loading) {
-      let phraseIndex = 0;
-      setLoadingText(LOADING_PHRASES[0]);
-
-      const phraseInterval = setInterval(() => {
-        phraseIndex = (phraseIndex + 1) % LOADING_PHRASES.length;
-        setLoadingText(LOADING_PHRASES[phraseIndex]);
-      }, 4000);
-
-      setElapsedSeconds(0);
-      interval = setInterval(() => setElapsedSeconds(prev => prev + 1), 1000);
-
-      return () => {
-        clearInterval(phraseInterval);
-        clearInterval(interval);
-      };
-    }
-  }, [loading]);
-
   const processImage = async (dataUrl: string) => {
     setImage(dataUrl);
     setPreviewImage(null);
@@ -194,8 +161,9 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
     mediaLock.current = true;
     setPickingMedia(source === CameraSource.Camera ? 'camera' : 'photos');
     setMediaError(null);
+    void wakeUpBackend(); // The server is ready by the time the photo is chosen.
     try {
-      const photo = await Camera.getPhoto({ quality: 90, allowEditing: false, resultType: CameraResultType.DataUrl, source });
+      const photo = await Camera.getPhoto({ ...PHOTO_SETTINGS, allowEditing: false, resultType: CameraResultType.DataUrl, source });
       if (!photo.dataUrl) throw new Error('No photo returned');
       if (source === CameraSource.Camera) await processImage(photo.dataUrl);
       else setPreviewImage(photo.dataUrl);
@@ -242,9 +210,8 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
       <div className="absolute top-0 left-0 w-full h-2 bg-green-400 shadow-[0_0_20px_rgba(74,222,128,1)] animate-[scan_2s_ease-in-out_infinite] z-10"></div>
       <div className="relative z-20 text-center p-8 bg-black/60 rounded-3xl backdrop-blur-md border border-white/10 m-6 w-[80%]">
         <Growbot size="lg" mood="thinking" className="mb-4 mx-auto" />
-        <h2 className="text-2xl font-black uppercase tracking-widest text-green-400 mb-2">Analyzing Photo</h2>
-        <p className="text-white/80 text-xs font-bold uppercase tracking-wider mb-6 min-h-[3rem] flex items-center justify-center">{loadingText}</p>
-        <div className="text-4xl font-mono text-white font-black">{elapsedSeconds}s elapsed</div>
+        <h2 className="text-2xl font-black uppercase tracking-widest text-green-400 mb-4">Checking your plant</h2>
+        <AnalysisProgress dark />
       </div>
     </div>
   );
@@ -256,8 +223,8 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
         <img src={previewImage} className="max-w-full max-h-full object-contain" />
       </div>
       <div className="w-full bg-gray-900/90 backdrop-blur-md p-6 pb-12 flex items-center justify-between gap-4 shrink-0 absolute bottom-0 left-0 right-0 z-[110]">
-        <button onClick={() => { setPreviewImage(null); }} className="flex-1 py-4 bg-gray-800 text-white rounded-2xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform"><RotateCcw size={18} /> Cancel</button>
-        <button onClick={() => processImage(previewImage)} className="flex-[2] py-4 bg-green-500 text-white rounded-2xl font-bold text-lg flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(34,197,94,0.4)] active:scale-95 transition-transform"><ScanLine size={20} /> Analyze</button>
+        <button data-back onClick={() => { setPreviewImage(null); }} className="flex-1 py-4 bg-gray-800 text-white rounded-2xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform"><RotateCcw size={18} /> Cancel</button>
+        <button onClick={() => processImage(previewImage)} className="flex-[2] py-4 bg-green-500 text-white rounded-2xl font-bold text-lg flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(34,197,94,0.4)] active:scale-95 transition-transform"><ScanLine size={20} /> Check My Plant</button>
       </div>
     </div>
   );
@@ -278,7 +245,7 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
       <div className="health-report bg-gray-50 min-h-screen pb-[120px] font-sans">
         <div className="health-report-header sticky top-0 z-[60] bg-white/90 backdrop-blur px-6 py-4 flex justify-between items-center shadow-sm">
           <div className="flex items-center gap-2 text-gray-800 font-black uppercase text-xs tracking-widest"><Activity size={16} className={themeColor} /> Health Report</div>
-          <button aria-label="Close report" onClick={() => { onInitialReportDone?.(); setResult(null); setImage(null); }} className="min-h-11 min-w-11 grid place-items-center bg-gray-100 rounded-full hover:bg-gray-200"><X size={18} /></button>
+          <button aria-label="Close report" data-back-confirm="Leave this report? It isn’t saved yet." onClick={() => { onInitialReportDone?.(); setResult(null); setImage(null); }} className="min-h-11 min-w-11 grid place-items-center bg-gray-100 rounded-full hover:bg-gray-200"><X size={18} /></button>
         </div>
 
         <div className="p-6 space-y-6 max-w-lg mx-auto">
@@ -287,6 +254,7 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
             <span className={`inline-block px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest mb-2 text-white ${bgTheme}`}>{result.severity} Severity • {result.confidence}% Conf.</span>
             <h1 className="text-2xl font-bold leading-tight text-emerald-950">{result.diagnosis}</h1>
             <p className="text-xs font-bold text-gray-400 mt-1 uppercase tracking-wide">Detected in {result.growthStage}</p>
+            {result.evidence && <p className="mt-3 text-sm leading-relaxed text-gray-700" data-testid="report-evidence"><strong className="font-bold text-emerald-950">What we saw: </strong>{result.evidence}</p>}
           </div>
 
           {priorCheck && <div className={`plan-compare ${result.healthScore < priorCheck.score - 2 ? 'is-down' : ''}`} data-testid="plan-compare">
@@ -389,6 +357,7 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
         <div className="flex justify-between items-center mb-4">{onBack && <button onClick={onBack}><ChevronRight className="rotate-180 text-gray-400" /></button>}<Growbot size="sm" mood="happy" /><div className="w-6" /></div>
         <h1 className="text-3xl font-black text-gray-900 mb-2 tracking-tight">Plant Health</h1>
         <p className="text-sm text-gray-500 font-medium">Choose a photo for an AI visual check-in.</p>
+        <p className="text-xs text-gray-500 mt-1">Photos you check are sent to our outside AI provider to create your report.</p>
       </div>
 
       <div className="px-5 space-y-4 max-w-md mx-auto">

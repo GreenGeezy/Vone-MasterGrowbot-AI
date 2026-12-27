@@ -10,9 +10,12 @@ const steps = [
   {title:'Get to know your strain.',description:'Open Strains to search your included reference library. Use it alongside your own observations as your grow develops.',icon:Dna,items:['Search by strain name or browse the library.','Read the available growing information.','Add the strain to start a plant record.']},
   {title:'Invite a second look.',description:'Your plant health reports are shareable. Tap Share Analysis to preview your card and choose where to share it.',icon:Share2,items:['Review the card before sharing.','Choose whether to include your plant photo.','Return to Home for your plants, tasks, and check-ins.']},
 ];
-export default function GetStartedTutorial({onComplete}:{onComplete:()=>void}) {
+/** Without a plant yet, the strain library and the journal come before the photo check. */
+const firstGrowOrder=[2,1,0,3].map(index=>steps[index]);
+export default function GetStartedTutorial({onComplete,newGrower=false}:{onComplete:()=>void;newGrower?:boolean}) {
   const [step,setStep]=useState(0);
-  const current=steps[step];const Icon=current.icon;
+  const order=newGrower?firstGrowOrder:steps;
+  const current=order[step];const Icon=current.icon;
   useEffect(()=>{document.querySelector<HTMLElement>('.journey-main h1')?.focus();},[step]);
   return <JourneyFrame key={step} title={current.title} description={current.description} onBack={step?()=>setStep(value=>value-1):undefined} action={step===steps.length-1?'Open my dashboard':'Next'} onAction={()=>step===steps.length-1?onComplete():setStep(value=>value+1)} footer={<button className="journey-text-button" onClick={onComplete}>Skip tutorial</button>}>
     <div className="tutorial-progress" role="progressbar" aria-label="Getting started" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={step+1}><span style={{width:`${(step+1)/steps.length*100}%`}}/></div>

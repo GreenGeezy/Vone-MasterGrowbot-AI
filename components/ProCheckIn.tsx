@@ -15,7 +15,7 @@ function Sparkline({ scores }: { scores: number[] }) {
 }
 
 /** 7-day grow plan: gives a new grower one clear reason to come back each day. In-app only, no notifications. */
-export default function ProCheckIn({ plants, onAddPlant, onOpenJournal, onNavigateToPlant, onCheckPhoto }: any) {
+export default function ProCheckIn({ plants, onAddPlant, onOpenJournal, onNavigateToPlant, onCheckPhoto, newGrower = false }: any) {
   const [dismissed, setDismissed] = useState(() => { try { return localStorage.getItem(DISMISS_KEY) === 'true'; } catch { return false; } });
   const plan = buildGrowPlan(plants);
   const done = plan.started ? plan.done : 0;
@@ -32,6 +32,12 @@ export default function ProCheckIn({ plants, onAddPlant, onOpenJournal, onNaviga
   </ol>;
 
   if (dismissed) return null;
+  if (newGrower && !plants.length) return <section className="grow-plan mb-5" data-testid="first-plant" aria-label="Your first grow">
+    <p className="grow-plan-eyebrow">YOUR FIRST GROW</p>
+    <h2>Pick your first strain.</h2>
+    <p className="grow-plan-note">Compare type, THC, CBD, and terpenes, then add your pick to start your grow journal.</p>
+    <button type="button" className="grow-plan-action" onClick={onAddPlant}>Browse strains <ArrowRight size={17} aria-hidden="true" /></button>
+  </section>;
   if (!plan.started) return <section className="grow-plan mb-5" data-testid="grow-plan" aria-label="7-day grow plan">
     <p className="grow-plan-eyebrow">7-DAY GROW PLAN</p>
     <h2>Follow one plant for 7 days.</h2>

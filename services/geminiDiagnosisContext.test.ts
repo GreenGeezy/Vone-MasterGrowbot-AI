@@ -15,7 +15,7 @@ describe('diagnosis request uses explicit Plant Health context',()=>{
     await diagnosePlant('data:image/png;base64,fixture',{strain:'My selected strain',growMethod,userProfile:{experience:'Novice',grow_mode:'Indoor'}});
     const [name,{body}]=invoke.mock.calls[0];
     expect(name).toBe('gemini-v3');
-    expect(body.image).toBe('fixture');
+    expect(body.image).toBe('data:image/png;base64,fixture');
     expect(body.prompt).toContain('- Method: '+growMethod+'.');
     expect(body.prompt).toContain('- Strain: My selected strain');
   });

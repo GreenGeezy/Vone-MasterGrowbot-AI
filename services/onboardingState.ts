@@ -26,6 +26,7 @@ export function initialDestination(p: Partial<UserProfile> | null): AppScreen {
 }
 
 export function firstActionDetails(p?: Partial<UserProfile> | null) {
+  if (p?.notStartedYet) return { title: 'Pick your first strain', hint: 'Pick a strain and add it to start your first plant.' };
   if (p?.onboardingIntent === 'learn') return { title: 'Explore strain references', hint: 'Start with strain references. Save notes as you learn.' };
   if (p?.onboardingIntent === 'explore') return { title: 'Explore your grow tools', hint: 'Explore your tools. Start a journal or check a photo when you’re ready.' };
   if (p?.onboardingIntent === 'references') return { title: 'The strain reference library', hint: 'Start with strain references. Your tools are ready.' };
@@ -36,23 +37,39 @@ export function firstActionDetails(p?: Partial<UserProfile> | null) {
 /** Unknown answers remain explicit preferences; analysis uses a safe existing level. */
 export function answerOnboarding(profile: Partial<UserProfile>, key: string, value: string): Partial<UserProfile> {
   if (key === 'onboardingGoal') {
-    const destinations = { skills: 'learn', health: 'photo', size: 'journal', quality: 'journal', organize: 'journal', explore: 'explore' } as const;
+    const destinations = { strain: 'references', skills: 'learn', health: 'photo', size: 'journal', quality: 'journal', organize: 'journal', explore: 'explore' } as const;
     if (value in destinations) return { ...profile, onboardingGoal: value as UserProfile['onboardingGoal'], onboardingIntent: destinations[value as keyof typeof destinations] };
   }
   if (key === 'experience') {
-    if (value === 'not_sure') return { ...profile, experience: 'Novice', experienceUndecided: true };
-    if (['Novice', 'Intermediate', 'Expert'].includes(value)) return { ...profile, experience: value as UserProfile['experience'], experienceUndecided: false };
+    // The goal choices differ for someone who has no plant yet, so an answer from the other list is cleared.
+    const changed = Boolean(profile.notStartedYet) !== (value === 'not_started');
+    const base = changed ? { ...profile, onboardingGoal: undefined, onboardingIntent: undefined } : profile;
+    if (value === 'not_started') return { ...base, experience: 'Novice', experienceUndecided: false, notStartedYet: true };
+    if (value === 'not_sure') return { ...base, experience: 'Novice', experienceUndecided: true, notStartedYet: false };
+    if (['Novice', 'Intermediate', 'Expert'].includes(value)) return { ...base, experience: value as UserProfile['experience'], experienceUndecided: false, notStartedYet: false };
   }
   if (key === 'grow_mode') {
-    if (value === 'not_started' || value === 'not_sure') return { ...profile, grow_mode: undefined, notStartedYet: value === 'not_started', growSetupUndecided: value === 'not_sure' };
-    if (['Indoor', 'Outdoor', 'Greenhouse'].includes(value)) return { ...profile, grow_mode: value as UserProfile['grow_mode'], notStartedYet: false, growSetupUndecided: false };
+    // Where someone plans to grow says nothing about whether they have started.
+    if (value === 'not_sure') return { ...profile, grow_mode: undefined, growSetupUndecided: true };
+    if (['Indoor', 'Outdoor', 'Greenhouse'].includes(value)) return { ...profile, grow_mode: value as UserProfile['grow_mode'], growSetupUndecided: false };
   }
   if (key === 'onboardingIntent' && ['photo', 'journal', 'references', 'learn', 'explore'].includes(value)) return { ...profile, onboardingIntent: value as UserProfile['onboardingIntent'] };
   return profile;
 }
 
 export function goalDetails(p: Partial<UserProfile>) {
+  if (p.notStartedYet) {
+    const first = {
+      strain: { title: 'Pick the right strain', description: 'Start with the strain library, then add your pick as your first plant.' },
+      skills: { title: 'Learn the basics first', description: 'Get to know your strain and what a healthy plant looks like before day one.' },
+      health: { title: 'Avoid beginner mistakes', description: 'When something looks off, one photo gives you a score and what to do next.' },
+      organize: { title: 'Stay on track from day one', description: 'Your tasks, photos, and notes stay together from the first seed.' },
+      explore: { title: 'Get ready for your first grow', description: 'Everything you need to go from choosing a strain to checking your first leaves.' },
+    };
+    return first[p.onboardingGoal as keyof typeof first] || first.explore;
+  }
   const details = {
+    strain: { title: 'Pick the right strain', description: 'Browse the strain library and add your pick to your journal.' },
     skills: { title: 'Get better at growing', description: 'Learn your plants, one grow at a time. Explore strain references and keep notes on what works for your setup.' },
     health: { title: 'Keep your plants healthy', description: 'Got yellow leaves or something that looks off? Start with a photo report, check the suggested next steps, and keep a record.' },
     size: { title: 'Grow bigger plants', description: 'Keep an eye on growth and care as your plants develop. Start a journal, add photos, and track what changes in your setup.' },

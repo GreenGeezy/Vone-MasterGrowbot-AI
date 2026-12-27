@@ -9,6 +9,6 @@ export default defineConfig(({ mode }) => {
       plugins: [react()],
       // Public configuration is limited to Vite-prefixed variables.
       resolve: { alias: { '@': path.resolve(__dirname, './src') } },
-      build: { outDir: 'dist', sourcemap: true }
+      build: { outDir: 'dist', sourcemap: false }
     };
 });

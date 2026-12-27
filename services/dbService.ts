@@ -6,6 +6,7 @@ import { GrowTask, Plant, Strain } from '../types';
 import { STRAIN_DATABASE } from '../data/strains';
 import { formatStrainValue } from '../utils/strainSearch';
 import sproutIcon from '../src/assets/images/sprout-icon.png';
+import { fitPhoto } from './photoSize';
 
 // --- Local Storage Helpers ---
 
@@ -72,7 +73,10 @@ export const uploadImage = async (base64: string, path: string): Promise<string 
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return null; // Skip upload for anonymous users
 
-    const blob = base64ToBlob(base64);
+    // Bare camera data gets the same treatment, so no photo leaves with its place and time.
+    const photo = await fitPhoto(base64.startsWith('data:') ? base64 : `data:image/jpeg;base64,${base64}`);
+    const contentType = /^data:(image\/(?:jpeg|png|webp|gif));base64,/i.exec(photo)?.[1]?.toLowerCase() || 'image/jpeg';
+    const blob = base64ToBlob(photo, contentType);
     const { error: uploadError } = await supabase.storage
       .from('user_uploads')
       .upload(path, blob, { contentType: 'image/jpeg', upsert: true });
@@ -328,7 +332,8 @@ export const createPlantRecord = async (strain: any): Promise<Plant | null> => {
   return mapPlantRow(data, [], [], 0);
 };
 
-export const loadGrowData = async (streak: number): Promise<Plant[]> => {
+/** Someone who has not started growing chooses their first plant, so no starter plant is made for them. */
+export const loadGrowData = async (streak: number, withStarterPlant = true): Promise<Plant[]> => {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user?.id) {
     const localPlants = getLocal(STORAGE_KEYS.PLANTS);
@@ -346,7 +351,7 @@ export const loadGrowData = async (streak: number): Promise<Plant[]> => {
     return [];
   }
 
-  if (!plantRows || plantRows.length === 0) {
+  if ((!plantRows || plantRows.length === 0) && withStarterPlant) {
     const created = await createPlantRecord(STRAIN_DATABASE[0]);
     plantRows = created && !created.id.startsWith('local_') ? [{
       id: created.id,

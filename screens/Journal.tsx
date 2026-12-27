@@ -242,6 +242,7 @@ export default function Journal({
                 {entry.type || "Note"} · {entry.date}
               </h2>
               <button
+                data-back
                 onClick={() => setEntry(null)}
                 className="min-h-11 px-3 font-bold"
               >

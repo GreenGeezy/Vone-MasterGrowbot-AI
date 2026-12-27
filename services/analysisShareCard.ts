@@ -55,7 +55,7 @@ export async function createAnalysisShareCard(summary: AnalysisShareSummary): Pr
   for (let r = 100; r <= 500; r += 80) { ctx.beginPath(); ctx.arc(1000, 50, r, 0, Math.PI * 2); ctx.stroke(); }
   ctx.fillStyle = '#5ce5ac'; ctx.font = 'bold 30px system-ui, sans-serif'; ctx.fillText('MASTERGROWBOT AI', 80, 110);
   ctx.fillStyle = '#b0c6bf'; ctx.font = '24px system-ui, sans-serif';
-  ctx.fillText(summary.kind === 'video' ? 'PREMIUM VIDEO • PLANT CHECK-IN' : 'PHOTO ANALYSIS • PLANT CHECK-IN', 80, 170);
+  ctx.fillText(summary.kind === 'video' ? 'VIDEO • PLANT CHECK-IN' : 'PHOTO ANALYSIS • PLANT CHECK-IN', 80, 170);
   ctx.fillStyle = '#ffffff'; ctx.font = 'bold 64px system-ui, sans-serif';
   ctx.fillText('My plant. A closer look.', 80, 270);
   ctx.fillStyle = '#12382e'; ctx.fillRect(80, 315, 920, 460);
@@ -79,6 +79,6 @@ export async function createAnalysisShareCard(summary: AnalysisShareSummary): Pr
   ctx.fillStyle = '#092c27'; ctx.font = 'bold 36px system-ui, sans-serif'; ctx.fillText('Download MasterGrowbot AI', 110, 1163);
   ctx.font = '30px system-ui, sans-serif'; ctx.fillText('App Store + Google Play · Try it free*', 110, 1211);
   ctx.fillStyle = '#b0c6bf'; ctx.font = '20px system-ui, sans-serif';
-  ctx.fillText('*Pro trial for eligible new subscribers. Premium includes Pro; no Premium trial.', 80, 1298);
+  ctx.fillText('*3-day Pro trial for eligible new subscribers. Renews unless canceled.', 80, 1298);
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Card could not be created')), 'image/png'));
 }

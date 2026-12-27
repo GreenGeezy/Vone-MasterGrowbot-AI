@@ -27,5 +27,14 @@
     "rh": "40-45%"
   },
   "environmentSummary": "Optimal Climate (Maintain low humidity for late flower)",
-  "riskScore": 15
+  "riskScore": 15,
+  "plain": {
+    "title": "Healthy. This is natural fade.",
+    "why": "In late flower, a plant uses up its stored nutrients and older leaves turn yellow. That’s normal this close to harvest.",
+    "steps": [
+      "Keep humidity at 40–45% to help protect dense buds from mold.",
+      "Ease off nitrogen as the plant finishes.",
+      "Check the trichomes with a loupe before you harvest."
+    ]
+  }
 }

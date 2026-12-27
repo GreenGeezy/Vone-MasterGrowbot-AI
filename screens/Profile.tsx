@@ -367,7 +367,7 @@ const Profile: React.FC<ProfileProps> = ({ userProfile, onUpdateProfile, onSignO
                             </button>
                         </div>
 
-                        <button onClick={() => setShowAvatarMenu(false)} className="w-full mt-6 py-3 font-bold text-gray-400 text-sm">Cancel</button>
+                        <button data-back onClick={() => setShowAvatarMenu(false)} className="w-full mt-6 py-3 font-bold text-gray-400 text-sm">Cancel</button>
                     </div>
                 </div>
             )}
@@ -378,7 +378,7 @@ const Profile: React.FC<ProfileProps> = ({ userProfile, onUpdateProfile, onSignO
                     <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl overflow-hidden max-h-[80vh] flex flex-col">
                         <div className="flex justify-between items-center mb-4">
                             <h3 className="font-black text-gray-900">Choose Avatar</h3>
-                            <button onClick={() => setShowPresetGrid(false)} className="p-2 bg-gray-50 rounded-full"><X size={16} /></button>
+                            <button data-back aria-label="Close" onClick={() => setShowPresetGrid(false)} className="p-2 bg-gray-50 rounded-full"><X size={16} /></button>
                         </div>
                         <div className="grid grid-cols-2 gap-3 overflow-y-auto p-1">
                             {COOL_AVATARS.map((url, i) => {
@@ -408,7 +408,7 @@ const Profile: React.FC<ProfileProps> = ({ userProfile, onUpdateProfile, onSignO
                     <div className="bg-white w-full max-w-sm rounded-[2rem] p-6 shadow-2xl">
                         <div className="flex justify-between items-center mb-4">
                             <h2 className="text-lg font-black text-gray-900">Contact Support</h2>
-                            <button onClick={() => setShowSupportModal(false)} className="p-2 bg-gray-100 rounded-full"><X size={18} /></button>
+                            <button data-back aria-label="Close" onClick={() => setShowSupportModal(false)} className="p-2 bg-gray-100 rounded-full"><X size={18} /></button>
                         </div>
                         <form onSubmit={async (e) => {
                             e.preventDefault();
@@ -477,7 +477,7 @@ const Profile: React.FC<ProfileProps> = ({ userProfile, onUpdateProfile, onSignO
                             setSupportForm({ name: '', email: '', issue: '', message: '' });
                         }} className="w-full py-4 bg-gray-900 text-white rounded-xl font-black shadow-xl active:scale-95 transition-transform mb-3">Submit Feedback</button>
 
-                        <button onClick={() => setShowFeedbackModal(false)} className="w-full py-4 text-gray-500 font-bold text-xs uppercase tracking-widest">Cancel</button>
+                        <button data-back onClick={() => setShowFeedbackModal(false)} className="w-full py-4 text-gray-500 font-bold text-xs uppercase tracking-widest">Cancel</button>
                     </div>
                 </div>
             )}

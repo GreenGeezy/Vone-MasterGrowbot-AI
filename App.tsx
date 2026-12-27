@@ -8,6 +8,7 @@ import LaunchScreen from "./components/LaunchScreen";
 import Onboarding from "./screens/Onboarding";
 
 import FirstCheck from "./screens/FirstCheck";
+import PlanReady from "./screens/PlanReady";
 import { markFirstCheckOpened, readFirstCheck, type FirstCheck as FirstCheckReport } from "./services/firstCheck";
 import Home from "./screens/Home";
 import Diagnose from "./screens/Diagnose";
@@ -15,7 +16,9 @@ import StrainSearch from "./screens/StrainSearch";
 import Journal from "./screens/Journal";
 import Profile from "./screens/Profile";
 import Paywall from "./screens/Paywall";
-import PostPaymentAuth from "./screens/PostPaymentAuth";
+import { STRAIN_DATABASE } from "./data/strains";
+import { pressOnScreenBack } from "./services/androidBack";
+import { hasReviewAccess } from "./services/reviewAccess";
 import GetStartedTutorial, { TUTORIAL_VERSION } from "./screens/GetStartedTutorial";
 import BottomNav from "./components/BottomNav";
 import { Capacitor } from "@capacitor/core";
@@ -114,11 +117,12 @@ const App: React.FC = () => {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [onboardingEditStep, setOnboardingEditStep] = useState<number | undefined>();
   const [firstActionHint, setFirstActionHint] = useState(false);
-    const [showPaywall, setShowPaywall] = useState(false);
-  const [paywallEntry, setPaywallEntry] = useState<'first_check' | 'example' | 'returning'>('returning');
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [paywallEntry, setPaywallEntry] = useState<'first_check' | 'example' | 'plan_growing' | 'plan_first_grow' | 'returning'>('returning');
+  // A finished check of the grower's own plant reopens after a restart. Everyone else sees their plan.
+  const [ownPlantCheck, setOwnPlantCheck] = useState(() => Boolean(readFirstCheck()));
   const [firstReport, setFirstReport] = useState<FirstCheckReport | null>(() => readFirstCheck());
   const userDataLoad = useRef<Promise<Plant[]> | null>(null);
-  const [showAuth, setShowAuth] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const isAuthProcessing = useRef(false);
   const hasLoadedUserData = useRef(false);
@@ -199,6 +203,10 @@ const App: React.FC = () => {
 
           setCheckingSubscription(false);
           setIsReturningSubscriber(init.isReturningSubscriber);
+          if (!init.isReturningSubscriber && savedOnboardingStatus === OnboardingStep.COMPLETED && hasReviewAccess()) {
+            setHasVerifiedPaidAccess(true);
+            runLoadUserDataInBackground();
+          }
 
           if (init.isReturningSubscriber) {
             setHasVerifiedPaidAccess(true);
@@ -252,11 +260,26 @@ const App: React.FC = () => {
     void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
       if (!isActive) return;
       void getStartupSubscriptionStatus().then(result => {
-        if (!disposed) setHasVerifiedPaidAccess(result.isSubscribed);
+        if (!disposed) setHasVerifiedPaidAccess(result.isSubscribed || hasReviewAccess());
       }).catch(() => { /* A network failure is not proof of expiration. */ });
     }).then(handle => { if (disposed) void handle.remove(); else listener = handle; });
     return () => { disposed = true; void listener?.remove(); };
   }, [hasVerifiedPaidAccess]);
+
+  // The phone's Back button: press the Back or Close button on screen, then return Home, then leave the app.
+  const backTab = useRef(currentTab);
+  backTab.current = isAppReady && onboardingStatus === OnboardingStep.COMPLETED && hasVerifiedPaidAccess && !showTutorial ? currentTab : AppScreen.HOME;
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let disposed = false;
+    let listener: { remove: () => Promise<void> } | undefined;
+    void CapacitorApp.addListener('backButton', () => {
+      if (pressOnScreenBack()) return;
+      if (backTab.current !== AppScreen.HOME) setCurrentTab(AppScreen.HOME);
+      else void CapacitorApp.minimizeApp().catch(() => {});
+    }).then(handle => { if (disposed) void handle.remove(); else listener = handle; }).catch(() => {});
+    return () => { disposed = true; void listener?.remove(); };
+  }, []);
 
   const handleAuthDeepLink = async (urlStr: string) => {
     const { supabase } = await import("./services/supabaseClient");
@@ -311,7 +334,7 @@ const App: React.FC = () => {
       );
     }
 
-    const loadedPlants = await loadGrowData(currentStreak);
+    const loadedPlants = await loadGrowData(currentStreak, !(cachedProfile() || userProfile)?.notStartedYet);
     setPlants(loadedPlants);
 
     const pendingTasks = await getPendingTasksForToday();
@@ -332,14 +355,18 @@ const App: React.FC = () => {
   const firstPlantId = async (): Promise<string | undefined> => {
     if (plants[0]) return plants[0].id;
     runLoadUserDataInBackground();
-    return (await userDataLoad.current)?.[0]?.id;
+    const loaded = (await userDataLoad.current)?.[0]?.id;
+    if (loaded) return loaded;
+    // A first photo check can come before a first plant was chosen. It still needs a place in the journal.
+    const plant = await createPlantRecord(STRAIN_DATABASE[0]);
+    if (plant) setPlants((prev) => prev.length ? prev : [plant]);
+    return plant?.id;
   };
 
   // --- AUTH SUCCESS (after purchase) ---
   // CRITICAL: This is the ONLY path from paywall → tutorial → main app
   const handleAuthSuccess = async () => {
-    // 1. Close auth screen
-    setShowAuth(false);
+    // 1. Close the plans
     setShowPaywall(false);
 
     // 2. Mark onboarding as COMPLETED and persist
@@ -519,7 +546,10 @@ const App: React.FC = () => {
 
   const completeTutorial = () => {
     setShowTutorial(false);
-    setCurrentTab(initialDestination(userProfile));
+    // A first grow starts with choosing a strain. Replaying the guide later returns Home.
+    const pickStrain = Boolean(userProfile?.notStartedYet && !userProfile?.hasSeenTutorial && !plants.length);
+    setCurrentTab(pickStrain ? AppScreen.STRAINS : AppScreen.HOME);
+    setFirstActionHint(pickStrain);
     handleUpdateProfile({ hasSeenTutorial: true, tutorialVersion: TUTORIAL_VERSION });
   };
 
@@ -542,15 +572,31 @@ const App: React.FC = () => {
     setPaywallEntry(from);
     setShowPaywall(true);
   };
+  const handlePlanStart = () => {
+    setPaywallEntry(userProfile?.notStartedYet ? 'plan_first_grow' : 'plan_growing');
+    setShowPaywall(true);
+  };
   const editAnswers = (step: number) => { setOnboardingEditStep(step); writeOnboarding({ ...readOnboarding(), step }); setOnboardingStatus(OnboardingStep.QUIZ_EXPERIENCE); localStorage.setItem(LS_ONBOARDING_STATUS, OnboardingStep.QUIZ_EXPERIENCE); };
 
-  // CRITICAL FIX: After purchase, go directly to auth screen
-  // Do NOT go back to summary
+  /** A purchase or a restore opens the app at once, from any screen, and a restart keeps it open. */
   const handlePaywallPurchase = () => {
     setBrowseSavedData(false);
     setHasVerifiedPaidAccess(true);
     setShowPaywall(false);
-    setShowAuth(true);
+    const profile = userProfile || { ...readOnboarding().profile, experience: readOnboarding().profile.experience || 'Novice' };
+    const updated = { ...profile, isOnboarded: true } as UserProfile;
+    setUserProfile(updated);
+    localStorage.setItem(LS_PROFILE, JSON.stringify(updated));
+    setOnboardingStatus(OnboardingStep.COMPLETED);
+    localStorage.setItem(LS_ONBOARDING_STATUS, OnboardingStep.COMPLETED);
+    completeOnboarding();
+    setFirstActionHint(false);
+    const report = readFirstCheck();
+    // A grower who just unlocked their own report sees that report first. The tutorial stays in Profile.
+    setFirstReport(report);
+    setShowTutorial(!report && updated.tutorialVersion !== TUTORIAL_VERSION);
+    setCurrentTab(report ? AppScreen.DIAGNOSE : initialDestination(updated));
+    runLoadUserDataInBackground();
   };
 
   // Auth retry helper (for child components)
@@ -614,7 +660,6 @@ const App: React.FC = () => {
   // CRITICAL: Only show summary/paywall if we're NOT in auth or tutorial
   if (
     onboardingStatus === OnboardingStep.SUMMARY &&
-    !showAuth &&
     !showTutorial
   ) {
     if (!userProfile) return null;
@@ -631,29 +676,22 @@ const App: React.FC = () => {
         </ErrorBoundary>
       );
     }
-    return (
+    if (!ownPlantCheck) return (
       <ErrorBoundary>
-        <FirstCheck profile={userProfile} onContinue={handleFirstCheckContinue} onBack={() => editAnswers(4)} />
+        <PlanReady profile={userProfile} onStart={handlePlanStart} onOwnPhoto={() => setOwnPlantCheck(true)} onEdit={editAnswers} />
       </ErrorBoundary>
     );
-  }
-
-  // 5. POST-PAYMENT AUTH SCREEN (after purchase)
-  // This MUST come BEFORE the main app so it renders over everything
-  if (showAuth) {
     return (
-      <PostPaymentAuth
-        onComplete={handleAuthSuccess}
-        onSkip={handleAuthSuccess}
-        userProfile={userProfile}
-      />
+      <ErrorBoundary>
+        <FirstCheck profile={userProfile} onContinue={handleFirstCheckContinue} onBack={() => setOwnPlantCheck(false)} />
+      </ErrorBoundary>
     );
   }
 
   // 6. TUTORIAL (shown after auth success, before main app)
   // Only show tutorial if onboarding is completed but tutorial hasn't been seen
   if (showTutorial && onboardingStatus === OnboardingStep.COMPLETED) {
-    return <GetStartedTutorial onComplete={completeTutorial} />;
+    return <GetStartedTutorial newGrower={Boolean(userProfile?.notStartedYet)} onComplete={completeTutorial} />;
   }
 
   // Native paid access is never trusted from local cache. If RevenueCat has not
@@ -697,6 +735,7 @@ const App: React.FC = () => {
         <div className="app-content" ref={appContent}>
           {currentTab === AppScreen.HOME && (
             <Home
+              newGrower={Boolean(userProfile?.notStartedYet)}
               busyActions={busyActions}
               onOpenJournal={() => setCurrentTab(AppScreen.JOURNAL)}
               onCheckPhoto={() => {setCurrentTab(AppScreen.DIAGNOSE);}}

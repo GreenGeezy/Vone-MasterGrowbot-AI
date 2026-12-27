@@ -13,8 +13,9 @@ const quotes = [
   { name: 'Alex D.', text: 'I caught early nutrient burn before it spread through my tent. Saved me a ton of stress.' },
 ];
 
-export default function PaywallTestimonials({ dark = false, premium = false }: { dark?: boolean; premium?:boolean }) {
-  const [index, setIndex] = useState(0);
+export default function PaywallTestimonials({ dark = false, newGrower = false }: { dark?: boolean; newGrower?: boolean }) {
+  // Someone who has not started yet reads the first-time grower's words first.
+  const [index, setIndex] = useState(newGrower ? 1 : 0);
   const [paused, setPaused] = useState(false);
   const [interacting, setInteracting] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -52,6 +53,5 @@ export default function PaywallTestimonials({ dark = false, premium = false }: {
         <button type="button" aria-label="Next testimonial" className="min-w-11 min-h-11 flex items-center justify-center" onClick={() => move(1)}><ChevronRight size={17}/></button>
       </div>
     </div>
-    {(dark||premium) && <p className={`text-xs leading-5 ${dark?'text-slate-300':'text-slate-600'}`}>Feedback about MasterGrowbot, not specifically Premium.</p>}
   </section>;
 }

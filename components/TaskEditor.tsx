@@ -89,6 +89,7 @@ export default function TaskEditor({ task, onSave, onClose }: any) {
         <div className="flex gap-3">
           <button
             type="button"
+            data-back
             disabled={busy}
             onClick={onClose}
             className="flex-1 py-3 bg-gray-100 rounded-xl font-bold"

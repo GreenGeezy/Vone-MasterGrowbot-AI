@@ -5,6 +5,7 @@ import { getCustomStrains, saveCustomStrain, uploadImage } from '../services/dbS
 import { getStrainInsights } from '../services/geminiService';
 import { Strain } from '../types';
 import { Camera as CapacitorCamera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { PHOTO_SETTINGS } from '../services/photoSize';
 import sproutIcon from '../src/assets/images/sprout-icon.png';
 import { matchesStrainSearch } from '../utils/strainSearch';
 import { StrainDetailModal } from '../components/StrainDetailModal';
@@ -47,7 +48,7 @@ const StrainSearch: React.FC<StrainSearchProps> = ({ onAddPlant }) => {
     const handlePhoto = async (source: CameraSource) => {
         try {
             const image = await CapacitorCamera.getPhoto({
-                quality: 80,
+                ...PHOTO_SETTINGS,
                 resultType: CameraResultType.DataUrl, // Base64 for easy local storage
                 source: source
             });
@@ -156,7 +157,7 @@ const StrainSearch: React.FC<StrainSearchProps> = ({ onAddPlant }) => {
                 {filteredStrains.length === 0 && (
                     <div className="text-center py-10 opacity-50">
                         <Sprout size={48} className="mx-auto mb-2 text-gray-300" />
-                        <p className="font-bold text-gray-400">No strains found.</p>
+                        <p className="font-bold text-gray-400">Not in your library yet.</p>
                         <button onClick={() => setShowAddModal(true)} className="text-green-600 font-bold text-sm mt-2">Add Custom Strain</button>
                     </div>
                 )}
@@ -168,7 +169,7 @@ const StrainSearch: React.FC<StrainSearchProps> = ({ onAddPlant }) => {
                     <div className="bg-white w-full max-w-sm rounded-lg p-5 shadow-2xl animate-in zoom-in-95 max-h-full overflow-y-auto">
                         <div className="flex justify-between items-center mb-6">
                             <h2 className="text-xl font-black text-gray-900">Add Genetics</h2>
-                            <button onClick={() => setShowAddModal(false)} className="p-2 bg-gray-100 rounded-full"><X size={20} /></button>
+                            <button data-back aria-label="Close" onClick={() => setShowAddModal(false)} className="p-2 bg-gray-100 rounded-full"><X size={20} /></button>
                         </div>
 
                         <div className="space-y-4">
