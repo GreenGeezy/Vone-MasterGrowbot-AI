@@ -8,7 +8,7 @@ export function mergeProfilePreferences(cloud: Partial<UserProfile> | null, loca
   for (const field of PERSONAL_FIELDS) {
     if (local?.[field] !== undefined) Object.assign(merged, { [field]: local[field] });
   }
-  if (local?.notStartedYet || local?.growSetupUndecided) delete merged.grow_mode;
+  if ((local?.notStartedYet || local?.growSetupUndecided) && !local.grow_mode) delete merged.grow_mode;
   return merged;
 }
 

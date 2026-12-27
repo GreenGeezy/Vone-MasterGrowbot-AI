@@ -13,8 +13,9 @@ const quotes = [
   { name: 'Alex D.', text: 'I caught early nutrient burn before it spread through my tent. Saved me a ton of stress.' },
 ];
 
-export default function PaywallTestimonials({ dark = false, premium = false }: { dark?: boolean; premium?:boolean }) {
-  const [index, setIndex] = useState(0);
+export default function PaywallTestimonials({ dark = false, premium = false, newGrower = false }: { dark?: boolean; premium?:boolean; newGrower?: boolean }) {
+  // Someone who has not started yet reads the first-time grower's words first.
+  const [index, setIndex] = useState(newGrower ? 1 : 0);
   const [paused, setPaused] = useState(false);
   const [interacting, setInteracting] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);

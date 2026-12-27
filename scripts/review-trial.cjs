@@ -16,7 +16,7 @@ async (page) => {
   await page.goto('http://127.0.0.1:3011/review/screen?screen=journal');
   if(await page.locator('.premium-context-card').count())throw Error('Journal Premium card must be removed');
   await page.goto('http://127.0.0.1:3011/review/screen?screen=premium');
-  await page.getByRole('button',{name:'Continue with Premium'}).waitFor();
+  await page.getByRole('button',{name:'Upgrade to Premium'}).waitFor();
   await page.getByText('No free trial.',{exact:true}).waitFor();
   if(await page.getByRole('button',{name:/Start.*Free Trial/}).count())throw Error('Premium incorrectly offers a trial');
   await page.screenshot({path:'output/playwright/V10MasterGrowbotPremium.png'});

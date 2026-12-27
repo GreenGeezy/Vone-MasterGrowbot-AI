@@ -7,7 +7,7 @@ async (page) => {
       await page.goto(`http://127.0.0.1:3011/review/screen?screen=${screen}`);
       await page.locator('#root > *').first().waitFor({state:'visible'});
       if(screen==='pro')await page.getByRole('button',{name:'Start 3-Day Free Trial',exact:true}).waitFor();
-      if(screen==='premium')await page.getByText('Continue with Premium',{exact:true}).waitFor();
+      if(screen==='premium')await page.getByText('Upgrade to Premium',{exact:true}).waitFor();
       const geometry=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth,
         footer:[...document.querySelectorAll('.journey-footer button,.journey-screen button')].filter(e=>e.textContent==='Continue').map(e=>({y:e.getBoundingClientRect().top,bottom:e.getBoundingClientRect().bottom})),height:innerHeight}));
       if(geometry.documentWidth>width+1||geometry.footer.some(e=>e.bottom>geometry.height+1))failures.push({width,screen,geometry});

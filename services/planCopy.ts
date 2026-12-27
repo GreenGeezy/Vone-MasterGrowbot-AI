@@ -12,8 +12,13 @@ export function weeklyEquivalent(product: StoreProduct, weeks: number): string |
   } catch { return null; }
 }
 
+/** A comparison only. The full charge always stays the main price. */
+export function monthlyEquivalent(product: StoreProduct): string | null {
+  return weeklyEquivalent(product, 12)?.replace('Just ', 'About ').replace('/week equivalent', ' a month') ?? null;
+}
+
 export function planBenefit(period: 'weekly' | 'monthly' | 'annual', product: StoreProduct): string {
-  if (period === 'weekly') return 'Try a focused check-in this week';
+  if (period === 'weekly') return 'Pay week by week';
   if (period === 'monthly') return weeklyEquivalent(product, 52 / 12) || 'Stay on top of each grow';
   return weeklyEquivalent(product, 52) || 'Support your full grow cycle';
 }
@@ -40,4 +45,10 @@ export function proPurchaseLabel(eligible: boolean, intro?: { price?: number; pe
   if (!duration) return 'Continue';
   const [count, unit] = duration.split(' ');
   return `Start ${count}-${unit.replace(/s$/, '').replace(/^./, char => char.toUpperCase())} Free Trial`;
+}
+
+/** "3 days" becomes "Start 3-Day Free Trial". Without a confirmed trial the button promises nothing. */
+export function trialButton(duration: string | null): string {
+  const match = /^(\d+) (day|week|month|year)s?$/.exec(duration || '');
+  return match ? `Start ${match[1]}-${match[2][0].toUpperCase()}${match[2].slice(1)} Free Trial` : 'See my plan options';
 }

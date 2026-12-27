@@ -229,7 +229,8 @@ export const createPlantRecord = async (strain: any): Promise<Plant | null> => {
   return mapPlantRow(data, [], [], 0);
 };
 
-export const loadGrowData = async (streak: number): Promise<Plant[]> => {
+/** Someone who has not started growing chooses their first plant, so no starter plant is made for them. */
+export const loadGrowData = async (streak: number, withStarterPlant = true): Promise<Plant[]> => {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user?.id) {
     const localPlants = getLocal(STORAGE_KEYS.PLANTS);
@@ -247,7 +248,7 @@ export const loadGrowData = async (streak: number): Promise<Plant[]> => {
     throw plantError; // Keep the current UI/cache; a failed read is not an empty journal.
   }
 
-  if (!plantRows || plantRows.length === 0) {
+  if ((!plantRows || plantRows.length === 0) && withStarterPlant) {
     const created = await createPlantRecord(STRAIN_DATABASE[0]);
     plantRows = created && !created.id.startsWith('local_') ? [{
       id: created.id,

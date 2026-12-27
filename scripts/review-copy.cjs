@@ -25,7 +25,7 @@ async (page) => {
  await page.screenshot({path:'output/playwright/V6MasterGrowbotSampleReport.png'});
  await page.emulateMedia({reducedMotion:'no-preference'});
  await page.goto('http://127.0.0.1:3011/review/screen?screen=premium&experience=Expert');
- await page.getByText('Continue with Premium',{exact:true}).waitFor();
+ await page.getByText('Upgrade to Premium',{exact:true}).waitFor();
  await page.screenshot({path:'output/playwright/V6MasterGrowbotPremiumPaywall.png'});
  await page.setViewportSize({width:1280,height:1000});
  await page.goto('http://127.0.0.1:3011/review');

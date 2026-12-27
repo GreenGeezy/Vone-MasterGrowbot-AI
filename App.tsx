@@ -9,7 +9,7 @@ import Onboarding from "./screens/Onboarding";
 import LegacyOnboarding from "./screens/LegacyOnboarding";
 import OnboardingSummary from "./screens/OnboardingSummary";
 import FirstCheck from "./screens/FirstCheck";
-import TrialReminderPrompt from "./components/TrialReminderPrompt";
+import PlanReady from "./screens/PlanReady";
 import { markFirstCheckOpened, readFirstCheck, type FirstCheck as FirstCheckReport } from "./services/firstCheck";
 import Home from "./screens/Home";
 import Diagnose from "./screens/Diagnose";
@@ -18,6 +18,7 @@ import Journal from "./screens/Journal";
 import Profile from "./screens/Profile";
 import Paywall from "./screens/Paywall";
 import PostPaymentAuth from "./screens/PostPaymentAuth";
+import { STRAIN_DATABASE } from "./data/strains";
 import GetStartedTutorial, { TUTORIAL_VERSION } from "./screens/GetStartedTutorial";
 import BottomNav from "./components/BottomNav";
 import { Capacitor } from "@capacitor/core";
@@ -115,8 +116,11 @@ const App: React.FC = () => {
   const [onboardingEditStep, setOnboardingEditStep] = useState<number | undefined>();
   const [firstActionHint, setFirstActionHint] = useState(false);
   const [openVideoFromJournal, setOpenVideoFromJournal] = useState(false);
+  const [videoEntry, setVideoEntry] = useState<'video' | 'start'>('video');
   const [showPaywall, setShowPaywall] = useState(false);
-  const [paywallEntry, setPaywallEntry] = useState<'first_check' | 'example' | 'returning'>('returning');
+  const [paywallEntry, setPaywallEntry] = useState<'first_check' | 'example' | 'plan_growing' | 'plan_first_grow' | 'returning'>('returning');
+  // A finished check of the grower's own plant reopens after a restart. Everyone else sees their plan.
+  const [ownPlantCheck, setOwnPlantCheck] = useState(() => proFirstRelease && Boolean(readFirstCheck()));
   const [firstReport, setFirstReport] = useState<FirstCheckReport | null>(() => proFirstRelease ? readFirstCheck() : null);
   const [showAuth, setShowAuth] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
@@ -338,7 +342,7 @@ const App: React.FC = () => {
       );
     }
 
-    const loadedPlants = await loadGrowData(currentStreak);
+    const loadedPlants = await loadGrowData(currentStreak, !(cachedProfile() || userProfile)?.notStartedYet);
     setPlants(loadedPlants);
 
     const pendingTasks = await getPendingTasksForToday();
@@ -359,7 +363,12 @@ const App: React.FC = () => {
   const firstPlantId = async (): Promise<string | undefined> => {
     if (plants[0]) return plants[0].id;
     runLoadUserDataInBackground();
-    return (await userDataLoad.current)?.[0]?.id;
+    const loaded = (await userDataLoad.current)?.[0]?.id;
+    if (loaded) return loaded;
+    // A first photo check can come before a first plant was chosen. It still needs a place in the journal.
+    const plant = await createPlantRecord(STRAIN_DATABASE[0]);
+    if (plant) setPlants((prev) => prev.length ? prev : [plant]);
+    return plant?.id;
   };
 
   // --- AUTH SUCCESS (after purchase) ---
@@ -542,8 +551,19 @@ const App: React.FC = () => {
 
   const completeTutorial = () => {
     setShowTutorial(false);
-    setCurrentTab(AppScreen.HOME);
+    // A first grow starts with choosing a strain. Replaying the guide later returns Home.
+    const pickStrain = Boolean(userProfile?.notStartedYet && !userProfile?.hasSeenTutorial && !plants.length);
+    setCurrentTab(pickStrain ? AppScreen.STRAINS : AppScreen.HOME);
+    setFirstActionHint(pickStrain);
     handleUpdateProfile({ hasSeenTutorial: true, tutorialVersion: TUTORIAL_VERSION });
+  };
+
+  /** The one Premium card in the first tutorial. Closing the Premium page leaves the grower in Plant Health. */
+  const openPremiumFromTutorial = () => {
+    completeTutorial();
+    setVideoEntry('start');
+    setOpenVideoFromJournal(true);
+    setCurrentTab(AppScreen.DIAGNOSE);
   };
 
   // --- ONBOARDING FLOW HANDLERS ---
@@ -566,6 +586,10 @@ const App: React.FC = () => {
   };
   const handleFirstCheckContinue = (from: 'first_check' | 'example') => {
     setPaywallEntry(from);
+    setShowPaywall(true);
+  };
+  const handlePlanStart = () => {
+    setPaywallEntry(userProfile?.notStartedYet ? 'plan_first_grow' : 'plan_growing');
     setShowPaywall(true);
   };
   const editAnswers = (step: number) => { setOnboardingEditStep(step); writeOnboarding({ ...readOnboarding(), step }); setOnboardingStatus(OnboardingStep.QUIZ_EXPERIENCE); localStorage.setItem(LS_ONBOARDING_STATUS, OnboardingStep.QUIZ_EXPERIENCE); };
@@ -672,9 +696,14 @@ const App: React.FC = () => {
         </ErrorBoundary>
       );
     }
+    if (proFirstRelease && !ownPlantCheck) return (
+      <ErrorBoundary>
+        <PlanReady profile={userProfile} onStart={handlePlanStart} onOwnPhoto={() => setOwnPlantCheck(true)} onEdit={editAnswers} />
+      </ErrorBoundary>
+    );
     if (proFirstRelease) return (
       <ErrorBoundary>
-        <FirstCheck profile={userProfile} onContinue={handleFirstCheckContinue} onBack={() => editAnswers(4)} />
+        <FirstCheck profile={userProfile} onContinue={handleFirstCheckContinue} onBack={() => setOwnPlantCheck(false)} />
       </ErrorBoundary>
     );
     return (
@@ -703,7 +732,7 @@ const App: React.FC = () => {
   // 6. TUTORIAL (shown after auth success, before main app)
   // Only show tutorial if onboarding is completed but tutorial hasn't been seen
   if (showTutorial && onboardingStatus === OnboardingStep.COMPLETED) {
-    return <GetStartedTutorial onComplete={completeTutorial} />;
+    return <GetStartedTutorial newGrower={Boolean(userProfile?.notStartedYet)} onComplete={completeTutorial} onPremium={proFirstRelease && Capacitor.getPlatform() === 'ios' && !userProfile?.notStartedYet && !userProfile?.hasSeenTutorial ? openPremiumFromTutorial : undefined} />;
   }
 
   // Native paid access is never trusted from local cache. If RevenueCat has not
@@ -743,11 +772,11 @@ const App: React.FC = () => {
   // 7. MAIN APP (onboarding completed, tutorial done or skipped)
   return (
     <div className="app-shell bg-surface">
-      <TrialReminderPrompt />
       <ErrorBoundary>
         <div className="app-content" ref={appContent}>
           {currentTab === AppScreen.HOME && (
             <Home
+              newGrower={Boolean(userProfile?.notStartedYet)}
               busyActions={busyActions}
               onOpenJournal={() => setCurrentTab(AppScreen.JOURNAL)}
               onCheckPhoto={() => {setOpenVideoFromJournal(false);setCurrentTab(AppScreen.DIAGNOSE);}}
@@ -767,6 +796,7 @@ const App: React.FC = () => {
           {currentTab === AppScreen.DIAGNOSE && (
             browseSavedData ? <Paywall profile={userProfile} onClose={()=>setCurrentTab(AppScreen.JOURNAL)} onPurchase={handlePaywallPurchase} onSkip={()=>setCurrentTab(AppScreen.JOURNAL)}/> : <Diagnose
               initialVideo={openVideoFromJournal}
+              initialVideoEntry={videoEntry}
               initialReport={firstReport}
               onInitialReportDone={() => { markFirstCheckOpened(); setFirstReport(null); }}
               onSaveToJournal={handleAddJournalEntry}
@@ -829,7 +859,7 @@ const App: React.FC = () => {
         )}
         <BottomNav
           currentScreen={currentTab}
-          onNavigate={(tab) => {setOpenVideoFromJournal(false);setCurrentTab(tab);}}
+          onNavigate={(tab) => {setOpenVideoFromJournal(false);setVideoEntry('video');setCurrentTab(tab);}}
         />
       </ErrorBoundary>
     </div>

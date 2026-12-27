@@ -2,6 +2,29 @@ import type { UserProfile } from '../types';
 
 /** Experience changes the introduction, never the analysis or subscription terms. */
 export function growerBenefits(profile?: Partial<UserProfile> | null) {
+  if (profile?.notStartedYet) return {
+    headline: 'Start your first grow with a plan.',
+    description: 'Pick your strain, set up your plant, and know what to check when something looks off.',
+    photo: 'Health score and next steps from any photo',
+    journal: 'Tasks, photos, and notes from day one',
+    references: 'Strain library with THC, CBD, and terpenes',
+    summary: 'Pick a strain, set up your first plant, and check it with a photo when it sprouts.',
+    video: 'Review multiple views when you have a plant to check.',
+  };
+  const goal = {
+    health: { headline: 'Catch plant problems early.', description: 'One photo gives you a health score, the main finding, and what to do next.' },
+    size: { headline: 'Know what your plant needs at every stage.', description: 'Check a photo, follow the next steps, and watch your plant’s score over time.' },
+    skills: { headline: 'Get better with every check-in.', description: 'See what the signs in your plant mean and what to do next.' },
+    organize: { headline: 'Your whole grow in one place.', description: 'Reports, photos, tasks, and notes, saved for every plant.' },
+  }[profile?.onboardingGoal as string];
+  if (goal) return {
+    ...goal,
+    photo: 'Health score and next steps from any photo',
+    journal: 'A journal for every plant, with photos and tasks',
+    references: 'Strain library with THC, CBD, and terpenes',
+    summary: goal.description,
+    video: 'Review multiple angles in one video check-in.',
+  };
   if (profile?.onboardingIntent === 'learn') return {
     headline: 'Get to know your grow.',
     description: 'Explore strain references and keep what you learn in your journal.',

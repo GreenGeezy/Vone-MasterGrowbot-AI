@@ -144,7 +144,7 @@ const StrainSearch: React.FC<StrainSearchProps> = ({ onAddPlant }) => {
             </div>
 
             {/* 3. List */}
-            {proFirstRelease && <PremiumCatalog onAddPlant={onAddPlant} />}
+            {proFirstRelease && <PremiumCatalog onAddPlant={onAddPlant} search={searchQuery} proMatches={filteredStrains.length} />}
             <div className="flex-1 space-y-3 overflow-y-auto -mx-5 px-5 pb-[calc(6rem+env(safe-area-inset-bottom))]">
                 <p className="text-xs font-bold text-gray-400">{filteredStrains.length} strains</p>
                 {customStrains.length > 0 && searchQuery === '' && (
@@ -158,7 +158,7 @@ const StrainSearch: React.FC<StrainSearchProps> = ({ onAddPlant }) => {
                 {filteredStrains.length === 0 && (
                     <div className="text-center py-10 opacity-50">
                         <Sprout size={48} className="mx-auto mb-2 text-gray-300" />
-                        <p className="font-bold text-gray-400">No strains found.</p>
+                        <p className="font-bold text-gray-400">Not in your library yet.</p>
                         <button onClick={() => setShowAddModal(true)} className="text-green-600 font-bold text-sm mt-2">Add Custom Strain</button>
                     </div>
                 )}

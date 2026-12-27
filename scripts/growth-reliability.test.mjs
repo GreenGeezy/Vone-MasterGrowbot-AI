@@ -43,3 +43,11 @@ test('goals map to achievable first actions and unsure answers preserve honest p
  p=answerOnboarding(p,'experience','Expert');assert.equal(p.experienceUndecided,false);
  p=answerOnboarding(p,'grow_mode','Outdoor');assert.equal(p.growSetupUndecided,false);
 });
+test('someone who has not started keeps that answer, and switching answers clears the other list',()=>{
+ const {answerOnboarding,initialDestination,goalDetails,firstActionDetails}=load('services/onboardingState.ts');
+ let p=answerOnboarding({},'experience','not_started');assert.equal(p.notStartedYet,true);assert.equal(p.experience,'Novice');
+ p=answerOnboarding(p,'onboardingGoal','strain');assert.equal(initialDestination(p),'strains');assert.equal(goalDetails(p).title,'Pick the right strain');
+ p=answerOnboarding(p,'grow_mode','Indoor');assert.equal(p.notStartedYet,true);assert.equal(p.grow_mode,'Indoor');assert.match(firstActionDetails(p).hint,/strain/);
+ p=answerOnboarding(p,'experience','Intermediate');assert.equal(p.notStartedYet,false);assert.equal(p.onboardingGoal,undefined);assert.equal(p.grow_mode,'Indoor');
+ p=answerOnboarding(p,'onboardingGoal','health');p=answerOnboarding(p,'experience','Expert');assert.equal(p.onboardingGoal,'health');
+});

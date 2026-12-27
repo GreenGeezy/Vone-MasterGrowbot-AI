@@ -27,7 +27,7 @@ interface PaywallProps {
   onSkip: () => void;
   /** The grower's own free check. Shown so the plan choice is about their plant. */
   firstCheck?: FirstCheck | null;
-  entryPoint?: 'first_check' | 'example' | 'returning';
+  entryPoint?: 'first_check' | 'example' | 'plan_growing' | 'plan_first_grow' | 'returning';
 }
 
 // RevenueCat product IDs for reference (not entitlement checks):
@@ -427,7 +427,7 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile, firstCh
         </header>
         <div className="subscription-content px-5 py-4">
           {firstCheck ? <ul className="paywall-unlocks" aria-label="What opens now">{lockedParts(firstCheck.result).slice(0,3).map(part => <li key={part}><Check size={17} aria-hidden="true"/>{part}</li>)}</ul>
-            : <div className="paywall-guide"><Growbot size="md" mood="happy"/><p>Put your next step into action.<span>Pro includes photo reports, your journal, and strain references.</span></p></div>}<h2 className="text-sm font-bold text-slate-900 mb-3">Choose your Pro plan</h2>
+            : <ul className="paywall-unlocks" aria-label="Included with Pro">{[benefits.photo, benefits.journal, benefits.references].map(part => <li key={part}><Check size={17} aria-hidden="true"/>{part}</li>)}</ul>}<h2 className="text-sm font-bold text-slate-900 mb-3">Choose your Pro plan</h2>
           <div className="space-y-3" aria-label="Pro billing period">
             {[...packages].sort((a, b) => Number(b.packageType === 'ANNUAL') - Number(a.packageType === 'ANNUAL')).map(pkg => {
               const selected = pkg.identifier === selectedPkgIdentifier;
@@ -441,16 +441,16 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile, firstCh
           </div>
           {trialEligible && selectedPkg && <ol className="trial-timeline" aria-label="How your free trial works">
             <li><span aria-hidden="true">1</span><p><strong>Today</strong>Full Pro access. No charge today.</p></li>
-            <li><span aria-hidden="true">2</span><p><strong>Before it ends</strong>Turn on a reminder and we’ll tell you while there’s still time to cancel.</p></li>
+            <li><span aria-hidden="true">2</span><p><strong>During your trial</strong>{profile?.notStartedYet ? 'Pick your strain and set up your first plant.' : 'Check your plant, then check it again to see its score change.'}</p></li>
             <li><span aria-hidden="true">3</span><p><strong>After {trialDuration(selectedPkg.product.introPrice)}</strong>{selectedPkg.product.priceString} per {selectedPkg.packageType === 'WEEKLY' ? 'week' : selectedPkg.packageType === 'ANNUAL' ? 'year' : 'month'} unless you cancel at least 24 hours before the trial ends.</p></li>
           </ol>}
 
           <div className="mt-5"><ul className="pro-benefits">
-            {[{icon:'📸',label:benefits.photo}, {icon:'📓',label:benefits.journal}, {icon:'🧬',label:benefits.references}, {icon:'📈',label:'Follow one plant with a 7-day grow plan.'}, {icon:'📅',label:'Keep tasks and follow-ups with your grow.'}].map(({icon,label}) => <li key={label} className="flex items-center gap-2"><span aria-hidden="true" className="text-base shrink-0">{icon}</span>{label}</li>)}
+            {[...(firstCheck ? [{icon:'📓',label:benefits.journal}, {icon:'🧬',label:benefits.references}] : []), {icon:'📈',label:'A 7-day grow plan with score re-checks'}, {icon:'📅',label:'Tasks and follow-ups for every plant'}, {icon:'📤',label:'Shareable plant health reports'}].map(({icon,label}) => <li key={label} className="flex items-center gap-2"><span aria-hidden="true" className="text-base shrink-0">{icon}</span>{label}</li>)}
           </ul>
           <p className="text-xs text-slate-600 mb-4">Video analysis requires Premium and is not included in Pro.</p></div>
           {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 text-red-800 p-3 text-sm">{error}</p>}
-          <PaywallTestimonials/>
+          <PaywallTestimonials newGrower={Boolean(profile?.notStartedYet)}/>
         </div>
       </div>
       <footer className="shrink-0 border-t border-slate-200 bg-white px-5 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]">
@@ -459,7 +459,7 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile, firstCh
         <button disabled={isPurchasing || (!pending&&!selectedPkgIdentifier)} onClick={()=>pending?checkPending():handleStartTrial()} className="w-full min-h-12 rounded-2xl bg-emerald-800 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-50">{isPurchasing ? 'Confirming your subscription…' : pending ? 'Check subscription status' : proPurchaseLabel(trialEligible, selectedPkg?.product.introPrice)}{!isPurchasing && <ArrowRight size={18}/>}</button>
         {pending&&<button onClick={()=>openLink('https://apps.apple.com/account/subscriptions')} className="journey-text-button">Open Apple Subscriptions</button>}
         {pending&&error&&<button className="block min-h-11 text-xs underline mx-auto" onClick={async()=>{await markProPurchasePending(false);setPending(false);setError('Before purchasing again, confirm Apple Subscriptions shows no active or pending Pro plan.');}}>Apple shows no plan? Choose a plan again</button>}
-        <p className="text-xs text-center text-slate-600 mt-2">Manage or cancel in Apple Subscriptions.</p>
+        <p className="text-xs text-center text-slate-600 mt-2">Cancel anytime in Apple Subscriptions.</p>
         <div className="flex flex-wrap justify-center gap-x-3 text-xs text-slate-600">
           <button disabled={isPurchasing} onClick={handleRestore} className="min-h-11 underline">Restore Purchases</button>
           <button onClick={() => openLink('https://www.mastergrowbot.com/terms-of-service')} className="min-h-11 underline">Terms</button>

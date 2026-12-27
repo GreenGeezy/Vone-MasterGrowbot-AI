@@ -43,6 +43,7 @@ test('Premium suggestion: not on the first report, not for low severity, weekly 
   const s=store();
   notePhotoReport(s);assert.equal(canSuggestPremium('high',now,s),false);
   notePhotoReport(s);assert.equal(canSuggestPremium('low',now,s),false);assert.equal(canSuggestPremium('medium',now,s),true);
+  assert.equal(canSuggestPremium('low',now,s,90),false);assert.equal(canSuggestPremium('low',now,s,60),true);
   markPremiumSuggested(now,s);assert.equal(canSuggestPremium('high',now+6*DAY,s),false);assert.equal(canSuggestPremium('high',now+8*DAY,s),true);
   dismissPremiumSuggestion(now+8*DAY,s);assert.equal(canSuggestPremium('high',now+20*DAY,s),false);assert.equal(canSuggestPremium('high',now+40*DAY,s),true);
 });

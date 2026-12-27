@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ChevronRight, Lightbulb } from 'lucide-react';
 import sample from '../data/sampleReport.json';
 
-/** Whole-plant example: every word shown comes from the existing sample report. */
+/** Whole-plant example: every fact shown comes from data/sampleReport.json. */
 export default function WelcomeHero({ onSeeReport }: { onSeeReport?: () => void }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -18,8 +18,8 @@ export default function WelcomeHero({ onSeeReport }: { onSeeReport?: () => void 
       <span className="welcome-score" aria-label={`AI health score ${sample.healthScore} out of 100`}><strong>{sample.healthScore}</strong><small>/100</small></span>
       <span className="welcome-result-copy">
         <strong>{sample.healthLabel} · {sample.growthStage}</strong>
-        <span>{sample.diagnosis}</span>
-        <em><Lightbulb size={13} aria-hidden="true" />{sample.fixSteps[0]}</em>
+        <span>Yellow leaves? Natural fade.</span>
+        <em><Lightbulb size={13} aria-hidden="true" />{sample.plain.steps[0]}</em>
       </span>
       <ChevronRight size={18} aria-hidden="true" />
     </button>}

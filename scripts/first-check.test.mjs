@@ -6,7 +6,6 @@ const load=(path,deps={})=>{const exports={};new Function('exports','require',ts
 const memory=(limit=Infinity)=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>{if(v.length>limit)throw new Error('QuotaExceeded');m.set(k,v);}};};
 const good={diagnosis:'Magnesium deficiency',severity:'medium',healthScore:64,confidence:80,growthStage:'Vegetative',topAction:'Check pH',fixSteps:['a','b','c'],preventionTips:['x'],harvestWindow:'N/A'};
 const check={result:good,image:'data:image/jpeg;base64,AAAA'};
-const HOUR=3600000;
 
 test('a finished report uses the free check and is kept until it is saved or closed',()=>{
   const f=load('services/firstCheck.ts');const s=memory();
@@ -55,24 +54,9 @@ test('locked items are counted from the report and never promise what it lacks',
   assert.doesNotMatch(lockedParts({...good,harvestWindow:'Insufficient detail'}).join('|'),/Harvest/);
   assert.doesNotMatch(lockedParts({...good,fixSteps:[],preventionTips:undefined,topAction:''}).join('|'),/care plan|prevention|first thing/);
 });
-const trialInfo=(hours,extra={})=>({entitlements:{active:{pro:{isActive:true,periodType:'TRIAL',willRenew:true,expirationDate:new Date(Date.now()+hours*HOUR).toISOString(),...extra}}}});
-test('only a verified, renewing trial gets a reminder',()=>{
-  const r=load('services/trialReminder.ts');
-  assert.ok(r.trialReminderAt(r.activeTrial(trialInfo(72))));
-  assert.equal(r.activeTrial(trialInfo(72,{periodType:'NORMAL'})),null);
-  assert.equal(r.activeTrial(trialInfo(-1)),null);
-  assert.equal(r.activeTrial({}),null);
-  assert.equal(r.trialReminderAt(r.activeTrial(trialInfo(72,{willRenew:false}))),null);
-  assert.equal(r.trialReminderAt(r.activeTrial(trialInfo(20))),null);
-});
-test('the reminder always leaves more than 24 hours to cancel and avoids the night',()=>{
-  const r=load('services/trialReminder.ts');const start=new Date(2026,11,22,0,30).getTime();
-  for(let h=0;h<24;h++){
-    const now=start+h*HOUR;const endsAt=now+72*HOUR;const at=r.trialReminderAt({endsAt,willRenew:true},now);
-    assert.ok(at&&endsAt-at.getTime()>=36*HOUR,`too late at ${h}`);
-    assert.ok(at.getHours()>=9&&at.getHours()<21,`night at ${h}`);
-    const re=r.recheckAt(now);assert.ok(re.getHours()>=9&&re.getHours()<21);assert.ok(re.getTime()>now);
-  }
+test('nothing in the app schedules a notification about a trial ending',()=>{
+  const files=['App.tsx',...['screens','components','services'].flatMap(d=>fs.readdirSync(d).filter(x=>/\.tsx?$/.test(x)).map(x=>d+'/'+x))];
+  for(const file of files){const source=fs.readFileSync(file,'utf8');assert.doesNotMatch(source,/LocalNotifications|local-notifications|Remind me|trial is ending/i,file);}
 });
 test('the first saved report asks for a rating once',()=>{
   const {noteSavedReport,REVIEW_KEY}=load('services/analysisReview.ts',{'@capacitor/core':{Capacitor:{getPlatform:()=>'ios'}}});const s=memory();
@@ -82,14 +66,25 @@ test('the first saved report asks for a rating once',()=>{
 });
 test('every new event label is accepted by the live server rules',()=>{
   const {EVENTS,SURFACES,eventMetadata}=load('supabase/functions/premium-library/rules.ts');
-  for(const f of ['screens/FirstCheck.tsx','components/TrialReminderPrompt.tsx','screens/Paywall.tsx','App.tsx','screens/Diagnose.tsx']){
+  for(const f of ['screens/FirstCheck.tsx','screens/PlanReady.tsx','screens/Onboarding.tsx','screens/Paywall.tsx','App.tsx','screens/Diagnose.tsx']){
     for(const [,event,surface] of fs.readFileSync(f,'utf8').matchAll(/recordEvent\(\s*['"]([a-z_]+)['"]\s*,\s*['"]([a-z_]+)['"]/g)){assert.ok(EVENTS.has(event),`${f} ${event}`);assert.ok(SURFACES.has(surface),`${f} ${surface}`);}
   }
   const sent={step:'first_check_start',entry_point:'weekly_offer',outcome:'free_check'};
   assert.deepEqual(eventMetadata(sent),sent);
 });
-test('onboarding shows the example report before any question',()=>{
+test('the example report comes first, then the questions, then the plan with the free trial',()=>{
   const source=fs.readFileSync('screens/Onboarding.tsx','utf8');
-  assert.match(source,/action="Get started" onAction=\{\(\)=>move\(1\)\}/);
-  assert.match(source,/action="Make it yours" onAction=\{\(\)=>move\(2\)\}/);
+  assert.match(source,/action="See an example report" onAction=\{\(\) => move\(1\)\}/);
+  assert.match(source,/action="Build my grow plan" onAction=\{\(\) => move\(2\)\}/);
+  assert.match(fs.readFileSync('screens/PlanReady.tsx','utf8'),/!isNew && .*Use a photo of my own plant/);
+});
+test('the trial button only names a length the store confirmed',()=>{
+  const {trialButton}=load('services/planCopy.ts');
+  assert.equal(trialButton('3 days'),'Start 3-Day Free Trial');assert.equal(trialButton('1 week'),'Start 1-Week Free Trial');
+  for(const unknown of [null,'','soon'])assert.equal(trialButton(unknown),'See my plan options');
+});
+test('the example words match the example data',()=>{
+  const sample=JSON.parse(fs.readFileSync('data/sampleReport.json','utf8'));
+  assert.match(sample.diagnosis,/^Healthy/);assert.match(sample.plain.title,/^Healthy/);
+  assert.ok(sample.plain.steps[0].includes(sample.environmentTargets.rh.replace('-','–')));
 });

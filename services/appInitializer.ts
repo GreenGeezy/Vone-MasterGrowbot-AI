@@ -1,4 +1,3 @@
-import { syncTrialReminder } from './trialReminder';
 import { supabase, ensureProfileExists, initializeSupabaseSession } from './supabaseClient';
 import { Capacitor } from '@capacitor/core';
 import { getStableRevenueCatId, recoverPendingRevenueCatBinding } from './revenueCatIdentity';
@@ -100,7 +99,6 @@ async function checkSubscriptions(): Promise<boolean> {
         const hasActiveSubscriptions = (customerInfo?.activeSubscriptions || []).some(id => ["weekly_pro_v2", "monthly_pro_v2", "yearly_pro_v2", "mastergrowbot_pro_weekly_v3", "mastergrowbot_pro_yearly_v3", "com.mastergrowbot.ai.sub.weekly", "com.mastergrowbot.ai.sub.monthly"].includes(id));
 
         setAnalyticsReceipt(customerInfo);
-        void syncTrialReminder(customerInfo);
         if (hasVerifiedPaidAccess(customerInfo)) {
           isReturningSubscriber = true;
         }

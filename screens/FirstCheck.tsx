@@ -95,10 +95,10 @@ export default function FirstCheck({ profile, onContinue, onBack, preview }: Pro
     <SampleReport />
   </JourneyFrame>;
 
-  return <JourneyFrame title="Your first plant check is free." description="See your plant’s health score and main finding. The full care plan is part of Pro." onBack={onBack}
+  return <JourneyFrame title="Check your own plant, free." description="See your plant’s health score and main finding. The full care plan is part of Pro." onBack={onBack}
     footer={<><p className="first-check-consent">By adding a photo, you agree to send it to our outside AI provider to create your report.</p><button type="button" className="journey-primary" onClick={() => run(CameraSource.Camera)}><CameraIcon size={19} aria-hidden="true" />Take a photo</button>
       <button type="button" className="first-check-library" onClick={() => run(CameraSource.Photos)}><Images size={18} aria-hidden="true" />Choose from my photos</button>
-      <button type="button" className="journey-text-button" onClick={() => onContinue('example')}>No plant with me right now</button></>}>
+      <button type="button" className="journey-text-button" onClick={onBack}>Back to my plan</button></>}>
     {error && <p className="first-check-error" role="alert"><RotateCcw size={17} aria-hidden="true" />{error}</p>}
     <div className="first-check-photo is-guide"><img src="/images/V5MasterGrowbotExamplePlant.jpg" alt="Example of a good photo: the whole plant in even light" /><span>Example photo</span></div>
     <ul className="first-check-tips"><li>Get the whole plant in the picture</li><li>Turn off purple grow lights if you can</li><li>Add a close-up later if something looks off</li></ul>

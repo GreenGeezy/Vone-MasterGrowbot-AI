@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, Film, Lock, RotateCcw, Sparkles } from 'lucide-react';
+import { ArrowLeft, Check, Film, Play, RotateCcw } from 'lucide-react';
 import PaywallTestimonials from '../components/PaywallTestimonials';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
@@ -24,13 +24,15 @@ import { checkVideoAccess } from '../services/videoAnalysisService';
 import { isPurchaseCancelled, premiumStatusMessage, purchaseErrorMessage, refreshPremiumCustomer } from '../services/premiumPurchaseStatus';
 import { getLibraryConfig, safeConfig, recordEvent, setAnalyticsReceipt } from '../services/premiumLibrary';
 
-import Growbot from '../components/Growbot';
-import { growerBenefits } from '../services/growerBenefits';
-import { readOnboarding } from '../services/onboardingState';
+import { monthlyEquivalent } from '../services/planCopy';
 import type { UserProfile } from '../types';
 interface PremiumPaywallProps {
   profile?: Partial<UserProfile> | null;
-  entryPoint?: 'video' | 'catalog' | 'report';
+  entryPoint?: 'video' | 'catalog' | 'report' | 'start';
+  /** The grower's own photo, when Premium opens from its report. */
+  photo?: string | null;
+  /** The strain a grower tapped in the Premium library. */
+  strainName?: string;
   onClose: () => void;
   onUnlocked: () => void;
   requireRestore?: boolean;
@@ -42,8 +44,7 @@ const labelFor = (pkg: PurchasesPackage) =>
 const periodFor = (pkg: PurchasesPackage) =>
   pkg.identifier === 'weekly' ? 'week' : pkg.identifier === 'monthly' ? 'month' : 'year';
 
-const PremiumPaywall: React.FC<PremiumPaywallProps> = ({ onClose, onUnlocked, requireRestore = false, profile, entryPoint = 'video' }) => {
-  const benefits=growerBenefits(profile || readOnboarding().profile);
+const PremiumPaywall: React.FC<PremiumPaywallProps> = ({ onClose, onUnlocked, requireRestore = false, entryPoint = 'video', photo, strainName }) => {
   const [features,setFeatures]=useState(safeConfig);
   useEffect(()=>{recordEvent('paywall_view','premium',{entry_point:entryPoint});void getLibraryConfig().then(setFeatures);},[]);
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
@@ -162,6 +163,21 @@ const PremiumPaywall: React.FC<PremiumPaywallProps> = ({ onClose, onUnlocked, re
     return monthly && annual ? annualSavingsPercent(monthly.product as any, annual.product as any) : null;
   }, [packages]);
   const selectedPackage = packages.find(pkg => pkg.identifier === selected);
+  // Yearly first: it is the plan with the lowest price per month.
+  const shownPackages = useMemo(() => ['annual', 'monthly', 'weekly'].flatMap(id => packages.filter(pkg => pkg.identifier === id)), [packages]);
+  const library = features.catalog && features.catalogCount === 300;
+  const fromLibrary = entryPoint === 'catalog' && library;
+  const heroCopy = fromLibrary
+    ? { title: strainName ? `Open ${strainName} and 299 more strains.` : 'Double your strain library.', detail: 'Premium takes your library from 300 to 600 profiles, and adds video reports.' }
+    : { title: entryPoint === 'report' ? 'See the whole plant, not just one leaf.' : 'See what one photo can’t show.', detail: 'Film your plant for up to 20 seconds. One report checks the leaves, the canopy, and the room.' };
+  const included = [
+    ...(fromLibrary ? ['600 strain profiles, 300 more than Pro'] : []),
+    'Health score and main finding from your video',
+    'Which areas to look at more closely',
+    'Canopy and room checks for your whole grow',
+    'Care steps you can add to your tasks',
+    ...(library && !fromLibrary ? ['600 strain profiles, 300 more than Pro'] : []),
+  ];
 
   const purchase = async () => {
     if (operation.current || pending || verificationFailed) return;
@@ -267,20 +283,24 @@ const PremiumPaywall: React.FC<PremiumPaywallProps> = ({ onClose, onUnlocked, re
       </div>
 
       <div className="flex-1 overflow-y-auto px-5 pb-6">
-        <div className="subscription-hero premium-hero relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-emerald-500/25 to-cyan-400/10 border border-emerald-300/20 p-3 mt-1 mb-3">
-          <h1 className="text-xl font-black leading-tight">{entryPoint === 'catalog' && features.catalog ? 'Find more strains for your next grow.' : 'See more of your plant.'}</h1>
-          <p className="text-xs text-slate-600 mt-2 leading-relaxed">{entryPoint === 'catalog' && features.catalog ? 'Expanded strain references, plus video analysis.' : 'Review multiple angles in one video check-in.'}{features.catalog && features.catalogCount===300?' · Double the strains: 600 profiles':''}</p>
-          <p className="text-xs font-semibold text-emerald-800 mt-2">Everything in Pro included.</p>
+        <div className="subscription-hero premium-hero relative overflow-hidden rounded-[2rem] border p-3 mt-1 mb-3">
+          {!fromLibrary && <div className="premium-film">
+            <img src={photo || '/images/V5MasterGrowbotExamplePlant.jpg'} alt={photo ? 'Your plant photo' : 'Example cannabis plant'} />
+            {!photo && <span className="report-example-label">Example</span>}
+            <span className="premium-film-play" aria-hidden="true"><Play size={24} fill="currentColor" /></span>
+            <ul aria-label="What a video report checks"><li>Leaves</li><li>Canopy</li><li>Room</li></ul>
+          </div>}
+          <h1 className="text-xl font-black leading-tight">{heroCopy.title}</h1>
+          <p className="text-sm mt-2 leading-relaxed">{heroCopy.detail}</p>
         </div>
-
         {loading ? <div className="py-12 text-center text-sm text-slate-600">Loading localized App Store prices…</div> : (
           <div className="space-y-3" data-testid="premium-plans">
-            {packages.map(pkg => (
+            {shownPackages.map(pkg => (
               <button key={pkg.identifier} disabled={busy} aria-pressed={selected === pkg.identifier} onClick={() => {setSelected(pkg.identifier);recordEvent('plan_selected','premium');}} className={`subscription-plan w-full text-left rounded-2xl p-3 border transition ${selected === pkg.identifier ? 'bg-emerald-400/15 border-emerald-400' : 'bg-white border-slate-200'}`}>
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="flex flex-wrap items-center gap-2"><span className="font-black">{labelFor(pkg)}</span>{pkg.identifier === 'annual' && savings && <span className="rounded-full bg-emerald-400 text-slate-950 px-2 py-0.5 text-[10px] font-black">SAVE {savings}% VS MONTHLY</span>}</div>
-                    <p className="text-sm text-slate-600 mt-1">{pkg.product.priceString} total per {periodFor(pkg)} · Pro included</p>
+                    <p className="text-sm text-slate-700 mt-1">{pkg.product.priceString} total per {periodFor(pkg)}</p>{pkg.identifier === 'annual' && monthlyEquivalent(pkg.product as any) && <p className="text-xs text-slate-600 mt-0.5">{monthlyEquivalent(pkg.product as any)}</p>}
                   </div>
                   <div className={`h-6 w-6 rounded-full border-2 flex items-center justify-center ${selected === pkg.identifier ? 'bg-emerald-400 border-emerald-400' : 'border-slate-500'}`}>{selected === pkg.identifier && <Check size={15} className="text-slate-950" />}</div>
                 </div>
@@ -290,24 +310,16 @@ const PremiumPaywall: React.FC<PremiumPaywallProps> = ({ onClose, onUnlocked, re
           </div>
         )}
 
-        <div className="paywall-guide"><Growbot size="md" mood="happy"/><p>More views. The same grow record.<span>Premium includes Pro. Choose it when video fits your check-in.</span></p></div><div className="space-y-3 my-5">
-          {[
-            {icon:'🎥',title:'See more with video',detail:benefits.video},
-
-            ...(features.catalog && features.catalogCount===300?[{icon:'🧬',title:'Double the strains',detail:'Explore 600 reference profiles—300 more than Pro.'}]:[]),
-            {icon:'🌱',title:'Everything in Pro included',detail:'One Premium subscription. Your Pro features come with it.'},
-          ].map(item => (
-            <div key={item.title} className="rounded-2xl bg-white border border-slate-200 p-4 flex gap-3 text-slate-700">
-              <span aria-hidden="true" className="text-xl shrink-0">{item.icon}</span><div><p className="text-sm font-bold">{item.title}</p><p className="text-xs text-slate-600 mt-1 leading-relaxed">{item.detail}</p></div>
-            </div>
-          ))}
-        </div>
-
+        <section className="premium-includes" aria-label="What Premium adds">
+          <h2>What Premium adds</h2>
+          <ul>{included.map(item => <li key={item}><Check size={17} aria-hidden="true" />{item}</li>)}</ul>
+          <p>Everything in Pro stays included.</p>
+        </section>
         <table className="premium-compare mb-5"><caption>What changes with Premium</caption><thead><tr><th scope="col"><span className="sr-only">Feature</span></th><th scope="col">Pro</th><th scope="col">Premium</th></tr></thead><tbody>
           <tr><th scope="row">Photo plant health reports</th><td>Included</td><td>Included</td></tr>
           <tr><th scope="row">Grow journal and tasks</th><td>Included</td><td>Included</td></tr>
           {features.catalog && features.catalogCount===300 && <tr><th scope="row">Strain profiles</th><td>300</td><td>600</td></tr>}
-          <tr><th scope="row">Video check-ins</th><td>Not included</td><td>Included</td></tr>
+          <tr><th scope="row">Video plant reports</th><td>Not included</td><td>Included</td></tr>
         </tbody></table>
 
 
@@ -328,7 +340,7 @@ const PremiumPaywall: React.FC<PremiumPaywallProps> = ({ onClose, onUnlocked, re
         {!pending && selectedPackage && <p className="mb-2 text-center text-sm font-semibold text-slate-700">{selectedPackage.product.priceString} total per {periodFor(selectedPackage)} • Pro included</p>}
         {!pending && !verificationFailed && selectedPackage && <p className="text-xs text-center text-slate-600 mb-2">No free trial.</p>}
         <button onClick={pending || verificationFailed ? checkStatus : purchase} disabled={busy || loading || (!pending && !verificationFailed && !selected)} className="w-full rounded-2xl bg-emerald-800 text-white py-3 font-black disabled:opacity-50 flex justify-center items-center gap-2">
-          {busy ? 'Checking subscription…' : verificationFailed ? 'Retry verification' : pending ? 'Check status' : <><Film size={19} /> Continue with Premium</>}
+          {busy ? 'Checking subscription…' : verificationFailed ? 'Retry verification' : pending ? 'Check status' : <><Film size={19} /> Upgrade to Premium</>}
         </button>
         <p className="text-xs text-slate-600 text-center mt-2 leading-relaxed">Auto-renews until canceled. Apple confirms billing adjustments and when your plan starts.</p>
         <div className="flex flex-wrap justify-center gap-x-3 mt-2 text-xs text-slate-600 font-bold">

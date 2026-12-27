@@ -21,7 +21,7 @@ import VideoAnalysisContext from '../components/VideoAnalysisContext';
 import {proFirstRelease} from '../services/releaseFeatures';
 import {hasPremiumAccess} from '../services/premiumCatalog';
 import {recordEvent} from '../services/premiumLibrary';
-import {canSuggestPremium,dismissPremiumSuggestion,markPremiumSuggested,notePhotoReport} from '../services/premiumPrompts';
+import {canSuggestPremium,dismissPremiumSuggestion,isUnclearReport,markPremiumSuggested,notePhotoReport} from '../services/premiumPrompts';
 import {noteSavedReport,requestSavedReportReview} from '../services/analysisReview';
 import {previousCheck} from '../services/growPlan';
 
@@ -62,6 +62,8 @@ interface DiagnoseProps {
   defaultProfile?: UserProfile | null;
   onAddPlant?: (strain: any) => void;
   initialVideo?: boolean;
+  /** Where the first Premium page view came from, for the funnel. */
+  initialVideoEntry?: 'video' | 'start';
   previewResult?: ExtendedDiagnosisResult;
   previewImage?: string;
   /** A report finished before subscribing. It opens in full, once. */
@@ -105,14 +107,14 @@ const LOADING_PHRASES = [
   "Building your custom care plan..."
 ];
 
-const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onAddTask, defaultProfile, onAddPlant, initialVideo=false, previewResult, previewImage: previewPhoto, initialReport, onInitialReportDone }) => {
+const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onAddTask, defaultProfile, onAddPlant, initialVideo=false, initialVideoEntry='video', previewResult, previewImage: previewPhoto, initialReport, onInitialReportDone }) => {
   const mediaLock = useRef(false);
   const saveLock = useRef(false);
   const [pickingMedia, setPickingMedia] = useState<'camera' | 'photos' | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [savingReport, setSavingReport] = useState(false);
   const [premiumMember,setPremiumMember]=useState(false);
-  const [premiumEntry,setPremiumEntry]=useState<'video'|'report'>('video');
+  const [premiumEntry,setPremiumEntry]=useState<'video'|'report'|'start'>(initialVideoEntry);
   const [suggestPremium,setSuggestPremium]=useState(false);
   useEffect(()=>{if(suggestPremium&&!premiumMember){markPremiumSuggested();recordEvent('premium_entry_view','video',{entry_point:'report'});}},[suggestPremium,premiumMember]);
   useEffect(()=>{if(Capacitor.getPlatform()==='ios')void import('@revenuecat/purchases-capacitor').then(({Purchases})=>Purchases.getCustomerInfo()).then(({customerInfo})=>setPremiumMember(hasPremiumAccess(customerInfo))).catch(()=>{});},[]);
@@ -301,7 +303,7 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
       onInitialReportDone?.();
       recordEvent('analysis_complete','photo');
       notePhotoReport();
-      setSuggestPremium(canSuggestPremium(diagnosis.severity));
+      setSuggestPremium(canSuggestPremium(diagnosis.severity,Date.now(),localStorage,diagnosis.confidence));
 
     } catch (e: any) {
       console.error("Full Diagnosis Error:", e);
@@ -494,11 +496,11 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
           {proFirstRelease && suggestPremium && !premiumMember && <div className="premium-suggest" data-testid="premium-report-card">
             <button type="button" aria-label="Dismiss video suggestion" className="premium-suggest-close" onClick={()=>{dismissPremiumSuggestion();setSuggestPremium(false);}}><X size={16}/></button>
             <span className="premium-tag">PREMIUM</span>
-            <p className="premium-suggest-title">One photo shows one side.</p>
-            <p className="premium-suggest-sub">Add a short video check-in to show every angle of this plant.</p>
-            <button type="button" className="premium-suggest-action" onClick={()=>openVideo('report')}><Film size={16}/> See video check-ins</button>
+            <p className="premium-suggest-title">{isUnclearReport(result.confidence)?'One photo shows one side.':'See if it’s spreading.'}</p>
+            <p className="premium-suggest-sub">Film the whole plant for up to 20 seconds. One report checks the leaves, the canopy, and the room.</p>
+            <button type="button" className="premium-suggest-action" onClick={()=>openVideo('report')}><Film size={16}/> See video reports</button>
           </div>}
-          {showPremiumPaywall && <PremiumPaywall profile={defaultProfile} entryPoint="report" onClose={() => setShowPremiumPaywall(false)} onUnlocked={() => { setPremiumMember(true); setShowPremiumPaywall(false); setResult(null); setImage(null); setShowVideoFlow(true); }} />}
+          {showPremiumPaywall && <PremiumPaywall profile={defaultProfile} entryPoint="report" photo={image} onClose={() => setShowPremiumPaywall(false)} onUnlocked={() => { setPremiumMember(true); setShowPremiumPaywall(false); setResult(null); setImage(null); setShowVideoFlow(true); }} />}
 
           <div className="grid grid-cols-2 gap-4 pb-4">
             <button disabled={savingReport} onClick={handleSave} className="py-4 bg-gray-900 text-white rounded-2xl font-bold text-sm flex items-center justify-center gap-2 active:scale-95 transition-transform"><Save size={18} /> {savingReport ? 'Saving…' : 'Save to Journal'}</button>
@@ -518,6 +520,7 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
         <div className="flex justify-between items-center mb-4">{onBack && <button onClick={onBack}><ChevronRight className="rotate-180 text-gray-400" /></button>}<Growbot size="sm" mood="happy" /><div className="w-6" /></div>
         <h1 className="text-3xl font-black text-gray-900 mb-2 tracking-tight">Plant Health</h1>
         <p className="text-sm text-gray-500 font-medium">Choose a photo for an AI visual check-in.</p>
+        <p className="text-xs text-gray-500 mt-1">Photos and videos you check are sent to our outside AI provider to create your report.</p>
       </div>
 
       <div className="px-5 space-y-4 max-w-md mx-auto">
@@ -526,7 +529,7 @@ const Diagnose: React.FC<DiagnoseProps> = ({ plant, onBack, onSaveToJournal, onA
           <button disabled={!!pickingMedia} aria-busy={pickingMedia === 'camera'} onClick={handleStartCamera} className="bg-emerald-600 text-white min-h-[64px] rounded-2xl font-bold flex items-center justify-center gap-2"><CameraIcon size={22} /> {pickingMedia === 'camera' ? 'Opening camera…' : proFirstRelease ? 'Take Photo' : 'Take Pic'}</button>
           <button disabled={!!pickingMedia} aria-busy={pickingMedia === 'photos'} onClick={handleGalleryUpload} className="bg-white text-slate-800 border border-slate-200 min-h-[64px] rounded-2xl font-bold flex items-center justify-center gap-2"><Upload size={20} /> {pickingMedia === 'photos' ? 'Opening photos…' : 'Analyze Image'}</button>
         </div>
-        {proFirstRelease?<button onClick={()=>openVideo('video')} data-testid="premium-video-card" className={`premium-entry ${premiumMember?'is-member':''}`}><span className="premium-entry-icon"><Film size={22}/></span><span className="flex-1 min-w-0"><span className="premium-entry-title">{premiumMember?'Analyze video':'Video check-in'}{!premiumMember&&<span className="premium-tag">PREMIUM</span>}</span><span className="premium-entry-sub">{premiumMember?'Record or choose a short clip of your plant.':'Show every angle of your plant in one short clip.'}</span></span><ChevronRight size={18}/></button>:<button onClick={()=>openVideo('video')} data-testid="premium-video-card" className="w-full text-left flex items-center gap-3 rounded-2xl bg-slate-950 p-4 text-white shadow-md active:scale-[0.99]">
+        {proFirstRelease?<button onClick={()=>openVideo('video')} data-testid="premium-video-card" className={`premium-entry ${premiumMember?'is-member':''}`}><span className="premium-entry-icon"><Film size={22}/></span><span className="flex-1 min-w-0"><span className="premium-entry-title">{premiumMember?'Analyze video':'Video report'}{!premiumMember&&<span className="premium-tag">PREMIUM</span>}</span><span className="premium-entry-sub">{premiumMember?'Record or choose a short clip of your plant.':'Film the whole plant. Get leaf, canopy, and room checks.'}</span></span><ChevronRight size={18}/></button>:<button onClick={()=>openVideo('video')} data-testid="premium-video-card" className="w-full text-left flex items-center gap-3 rounded-2xl bg-slate-950 p-4 text-white shadow-md active:scale-[0.99]">
           <span className="rounded-xl bg-emerald-400/15 p-3 text-emerald-300"><Film size={24} /></span>
           <span className="flex-1"><span className="block text-[10px] tracking-widest font-black text-emerald-300">PREMIUM</span><span className="block text-base font-black">Analyze Video</span><span className="block text-xs text-slate-300">See more angles · View plans</span></span><ChevronRight size={20} />
         </button>}

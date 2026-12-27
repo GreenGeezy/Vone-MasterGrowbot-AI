@@ -18,9 +18,12 @@ function write(store: Store, state: State) { try { store.setItem(KEY, JSON.strin
 /** Count a completed photo report. The suggestion never appears on the first one. */
 export function notePhotoReport(store: Store = localStorage) { const state = read(store); write(store, { ...state, reports: state.reports + 1 }); }
 
+/** One photo left room for doubt, so more angles would genuinely help. */
+export const isUnclearReport = (confidence?: number) => typeof confidence === 'number' && confidence > 0 && confidence < 75;
+
 /** At most once a week, never on the first report, and quiet for 30 days after a dismissal. */
-export function canSuggestPremium(severity: string | undefined, now = Date.now(), store: Store = localStorage): boolean {
-  if (!severity || severity === 'low') return false;
+export function canSuggestPremium(severity: string | undefined, now = Date.now(), store: Store = localStorage, confidence?: number): boolean {
+  if (!severity || (severity === 'low' && !isUnclearReport(confidence))) return false;
   const state = read(store);
   if (state.reports < 2) return false;
   if (state.dismissedAt && now - state.dismissedAt < 30 * 24 * 3600 * 1000) return false;
