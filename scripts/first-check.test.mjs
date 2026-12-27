@@ -74,14 +74,14 @@ test('every new event label is accepted by the live server rules',()=>{
 });
 test('the example report comes first, then the questions, then the plan with the free trial',()=>{
   const source=fs.readFileSync('screens/Onboarding.tsx','utf8');
-  assert.match(source,/action="See an example report" onAction=\{\(\) => move\(1\)\}/);
-  assert.match(source,/action="Build my grow plan" onAction=\{\(\) => move\(2\)\}/);
-  assert.match(fs.readFileSync('screens/PlanReady.tsx','utf8'),/!isNew && .*Use a photo of my own plant/);
+  assert.match(source,/action="Grow My Best Plants" onAction=\{\(\) => move\(1\)\}/);
+  assert.match(source,/action="Get This for My Grow" onAction=\{\(\) => move\(2\)\}/);
+  assert.match(fs.readFileSync('screens/PlanReady.tsx','utf8'),/!isNew && .*Check my own plant first, free/);
 });
 test('the trial button only names a length the store confirmed',()=>{
   const {trialButton}=load('services/planCopy.ts');
-  assert.equal(trialButton('3 days'),'Start 3-Day Free Trial');assert.equal(trialButton('1 week'),'Start 1-Week Free Trial');
-  for(const unknown of [null,'','soon'])assert.equal(trialButton(unknown),'See my plan options');
+  assert.equal(trialButton('3 days'),'Start My 3-Day Free Trial');assert.equal(trialButton('1 week'),'Start My 1-Week Free Trial');
+  for(const unknown of [null,'','soon'])assert.equal(trialButton(unknown),'Unlock My Grow Plan');
 });
 test('the example words match the example data',()=>{
   const sample=JSON.parse(fs.readFileSync('data/sampleReport.json','utf8'));

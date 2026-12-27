@@ -2,6 +2,7 @@ import { supabase } from './supabaseClient';
 import { requestEdge } from './edgeRequest';
 import { DiagnosisResult, UserProfile } from '../types';
 import { CONFIG } from './config';
+import { fitPhoto } from './photoSize';
 
 // --- Types ---
 
@@ -12,6 +13,8 @@ export interface ExtendedDiagnosisResult extends DiagnosisResult {
   environmentTargets?: { vpd?: string; temp?: string; rh?: string; };
   riskScore?: number;
   preventionTips?: string[];
+  /** What the AI could see in the photo, in one sentence. */
+  evidence?: string;
 }
 
 // --- Helpers ---
@@ -36,7 +39,7 @@ export async function diagnosePlant(
 ): Promise<ExtendedDiagnosisResult> {
 
   // Preserve the data URL: PNG/WebP bytes must not be declared as JPEG.
-  const cleanImage = base64Image;
+  const cleanImage = await fitPhoto(base64Image);
   const experienceLevel = context.userProfile?.experience || 'Novice';
   const method = context.growMethod || 'Indoor';
   const strain = context.strain || 'Unknown';
@@ -116,8 +119,10 @@ export async function diagnosePlant(
     const jsonString = rawText.replace(/```json|```/g, '').trim();
     const result: ExtendedDiagnosisResult = JSON.parse(jsonString);
 
+    const { evidence, ...report } = result;
     return {
-      ...result,
+      ...report,
+      ...(typeof evidence === 'string' && evidence.trim() ? { evidence: evidence.trim().slice(0, 300) } : {}),
       severity: result.severity || 'low',
       healthScore: result.healthScore ?? 80,
     };
@@ -159,6 +164,11 @@ export async function sendMessage(
   if (attachment) {
     body.fileData = attachment.data; // Base64 or Text
     body.mimeType = attachment.mimeType || (attachment.type === 'image' ? 'image/jpeg' : 'text/plain');
+    if (body.mimeType.startsWith('image/')) {
+      const fitted = await fitPhoto(`data:${body.mimeType};base64,${cleanBase64(attachment.data)}`);
+      body.mimeType = fitted.slice(5, fitted.indexOf(';'));
+      body.fileData = cleanBase64(fitted);
+    }
   }
 
   // Retry Logic for Cold Starts (Edge Function Wake-up)
@@ -366,15 +376,11 @@ export async function getStrainInsights(strainName: string, description?: string
  * Pings gemini-v3 (the only function the app uses) to pre-warm the instance.
  * Uses gemini-v3 to consolidate app AI traffic on a single edge function.
  */
+let lastWakeUp = 0;
 export async function wakeUpBackend() {
-  console.log('[Gemini] Waking up backend (v3)...');
-  try {
-    // Tiny prompt to wake the v3 isolate. We don't await the result meaningfully —
-    // any response (including error) means the isolate is warm.
-    await supabase.functions.invoke('gemini-v3', {
-      body: { mode: 'insight', model: CONFIG.MODELS.INSIGHTS, prompt: 'ping' },
-    });
-  } catch (e) {
-    console.log('[Gemini] Wake-up ping dispatched.');
-  }
+  // A sleeping server adds about three seconds. It stays awake for a minute or two, so one ping per minute is enough.
+  if (Date.now() - lastWakeUp < 60000) return;
+  lastWakeUp = Date.now();
+  // This mode answers at once. It uses no AI and does not count toward anyone's limit.
+  try { await supabase.functions.invoke('gemini-v3', { body: { mode: 'wakeup' } }); } catch { lastWakeUp = 0; }
 }

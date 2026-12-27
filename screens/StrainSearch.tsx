@@ -5,6 +5,7 @@ import { getCustomStrains, saveCustomStrain, uploadImage } from '../services/dbS
 import { getStrainInsights } from '../services/geminiService';
 import { Strain } from '../types';
 import { Camera as CapacitorCamera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { PHOTO_SETTINGS } from '../services/photoSize';
 import sproutIcon from '../src/assets/images/sprout-icon.png';
 import { matchesStrainSearch } from '../utils/strainSearch';
 import PremiumCatalog from '../components/PremiumCatalog';
@@ -48,7 +49,7 @@ const StrainSearch: React.FC<StrainSearchProps> = ({ onAddPlant }) => {
     const handlePhoto = async (source: CameraSource) => {
         try {
             const image = await CapacitorCamera.getPhoto({
-                quality: 80,
+                ...PHOTO_SETTINGS,
                 resultType: CameraResultType.DataUrl, // Base64 for easy local storage
                 source: source
             });

@@ -39,16 +39,15 @@ export function trialDuration(intro: { periodUnit?: string; periodNumberOfUnits?
 }
 
 /** Never promise a trial from eligibility alone or from a configured paid intro offer. */
+const NO_TRIAL_LABEL = 'Start Growing with Pro';
 export function proPurchaseLabel(eligible: boolean, intro?: { price?: number; periodUnit?: string; periodNumberOfUnits?: number; period?: string } | null): string {
-  if (!eligible || intro?.price !== 0) return 'Continue';
+  if (!eligible || intro?.price !== 0) return NO_TRIAL_LABEL;
   const duration = trialDuration(intro);
-  if (!duration) return 'Continue';
-  const [count, unit] = duration.split(' ');
-  return `Start ${count}-${unit.replace(/s$/, '').replace(/^./, char => char.toUpperCase())} Free Trial`;
+  return duration ? trialButton(duration) : NO_TRIAL_LABEL;
 }
 
-/** "3 days" becomes "Start 3-Day Free Trial". Without a confirmed trial the button promises nothing. */
+/** "3 days" becomes "Start My 3-Day Free Trial". Without a confirmed trial the button never mentions one. */
 export function trialButton(duration: string | null): string {
   const match = /^(\d+) (day|week|month|year)s?$/.exec(duration || '');
-  return match ? `Start ${match[1]}-${match[2][0].toUpperCase()}${match[2].slice(1)} Free Trial` : 'See my plan options';
+  return match ? `Start My ${match[1]}-${match[2][0].toUpperCase()}${match[2].slice(1)} Free Trial` : 'Unlock My Grow Plan';
 }

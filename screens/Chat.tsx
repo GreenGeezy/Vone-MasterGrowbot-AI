@@ -14,6 +14,7 @@ import {
 import { ChatMessage, Plant, UserProfile } from '../types';
 import Growbot from '../components/Growbot';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { PHOTO_SETTINGS } from '../services/photoSize';
 
 interface ChatProps {
   onSaveToJournal?: (entry: any) => void;
@@ -100,7 +101,7 @@ const Chat: React.FC<ChatProps> = ({ onSaveToJournal, plant, userProfile }) => {
   const handlePickImage = async () => {
     try {
       const image = await Camera.getPhoto({
-        quality: 80, allowEditing: false, resultType: CameraResultType.Base64, source: CameraSource.Prompt
+        ...PHOTO_SETTINGS, allowEditing: false, resultType: CameraResultType.Base64, source: CameraSource.Prompt
       });
       if (image.base64String) {
         setAttachment({ uri: image.webPath || '', type: 'image', base64: image.base64String });
@@ -175,7 +176,7 @@ const Chat: React.FC<ChatProps> = ({ onSaveToJournal, plant, userProfile }) => {
       if (tempAttachment?.type === 'image' && tempAttachment.base64) {
         try {
           const path = `${userProfile?.id || 'anon'}/${Date.now()}.jpg`;
-          const url = await uploadImage(tempAttachment.base64, path);
+          const url = await uploadImage(`data:${tempAttachment.mimeType || 'image/jpeg'};base64,${tempAttachment.base64.replace(/^data:[^,]*,/, '')}`, path);
           if (url) uploadUrl = url;
         } catch (e) { console.warn("Image upload failed, using local only"); }
       }

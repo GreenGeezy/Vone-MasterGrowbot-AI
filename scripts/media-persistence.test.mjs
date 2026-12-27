@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile('services/dbService.ts', 'utf8');
 function service(uploadError = null) {
-  const calls = [];
+  const calls = [], fitted = [];
   const supabase = {
     auth: { getSession: async () => ({ data: { session: { user: { id: 'owner' } } } }) },
     storage: { from: () => ({
@@ -17,13 +17,14 @@ function service(uploadError = null) {
   const api = {};
   new Function('require', 'exports', ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText)(name => name.includes('supabaseClient') ? { supabase } : {}, api);
-  return { api, calls };
+  }).outputText)(name => name.includes('supabaseClient') ? { supabase } : name.includes('photoSize') ? { fitPhoto: async photo => { fitted.push(photo); return photo; } } : {}, api);
+  return { api, calls, fitted };
 }
 
 test('storage preserves PNG bytes and MIME without overwriting an existing object', async () => {
-  const { api, calls } = service();
+  const { api, calls, fitted } = service();
   assert.equal(await api.uploadImage('data:image/png;base64,YWJj', 'owner/photo'), 'https://example.test/owner/photo');
+  assert.deepEqual(fitted, ['data:image/png;base64,YWJj'], 'every stored photo goes through the size and location check');
   assert.equal(await calls[0].blob.text(), 'abc');
   assert.deepEqual(calls[0].options, { contentType: 'image/png', upsert: false });
 });

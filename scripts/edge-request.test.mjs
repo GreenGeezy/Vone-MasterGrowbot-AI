@@ -52,7 +52,7 @@ test('already cancelled requests never reach the network',async()=>{
 test('photo service preserves MIME and successful report text verbatim',async()=>{
   const service={};let body;
   const report={diagnosis:'Fixture report',healthScore:62,severity:'low',topAction:'Fixture action'};
-  new Function('require','exports',compile(await readFile('services/geminiService.ts','utf8')))(name=>name.includes('edgeRequest')?{requestEdge:async b=>{body=b;return {result:JSON.stringify(report)};}}:name.includes('config')?{CONFIG:{MODELS:{}}}:{},service);
+  new Function('require','exports',compile(await readFile('services/geminiService.ts','utf8')))(name=>name.includes('edgeRequest')?{requestEdge:async b=>{body=b;return {result:JSON.stringify(report)};}}:name.includes('photoSize')?{fitPhoto:async photo=>photo}:name.includes('config')?{CONFIG:{MODELS:{}}}:{},service);
   assert.deepEqual(await service.diagnosePlant('data:image/png;base64,iVBORw0KGgo=',{}),report);
   assert.equal(body.image,'data:image/png;base64,iVBORw0KGgo=');
 });

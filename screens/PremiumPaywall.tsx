@@ -340,7 +340,7 @@ const PremiumPaywall: React.FC<PremiumPaywallProps> = ({ onClose, onUnlocked, re
         {!pending && selectedPackage && <p className="mb-2 text-center text-sm font-semibold text-slate-700">{selectedPackage.product.priceString} total per {periodFor(selectedPackage)} • Pro included</p>}
         {!pending && !verificationFailed && selectedPackage && <p className="text-xs text-center text-slate-600 mb-2">No free trial.</p>}
         <button onClick={pending || verificationFailed ? checkStatus : purchase} disabled={busy || loading || (!pending && !verificationFailed && !selected)} className="w-full rounded-2xl bg-emerald-800 text-white py-3 font-black disabled:opacity-50 flex justify-center items-center gap-2">
-          {busy ? 'Checking subscription…' : verificationFailed ? 'Retry verification' : pending ? 'Check status' : <><Film size={19} /> Upgrade to Premium</>}
+          {busy ? 'Checking subscription…' : verificationFailed ? 'Retry verification' : pending ? 'Check status' : fromLibrary ? 'Unlock 600 Strains and Video' : <><Film size={19} /> Unlock Video Reports</>}
         </button>
         <p className="text-xs text-slate-600 text-center mt-2 leading-relaxed">Auto-renews until canceled. Apple confirms billing adjustments and when your plan starts.</p>
         <div className="flex flex-wrap justify-center gap-x-3 mt-2 text-xs text-slate-600 font-bold">

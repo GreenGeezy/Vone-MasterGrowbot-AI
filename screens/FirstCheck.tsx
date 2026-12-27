@@ -4,7 +4,9 @@ import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import type { UserProfile } from '../types';
 import JourneyFrame from '../components/JourneyFrame';
 import SampleReport from '../components/SampleReport';
-import { diagnosePlant } from '../services/geminiService';
+import AnalysisProgress from '../components/AnalysisProgress';
+import { diagnosePlant, wakeUpBackend } from '../services/geminiService';
+import { PHOTO_SETTINGS } from '../services/photoSize';
 import { mediaSelectionError } from '../services/mediaSelection';
 import { recordEvent } from '../services/premiumLibrary';
 import { canRunFirstCheck, isUsableReport, lockedParts, noteFirstCheckTry, readFirstCheck, saveFirstCheck, type FirstCheck as Check } from '../services/firstCheck';
@@ -17,36 +19,28 @@ type Props = {
   preview?: { view: View; check?: Check };
 };
 
-const WAITING = ['Looking at leaf color and shape…', 'Checking for visible stress…', 'Reading the growth stage…', 'Writing your report…'];
-
 /** The grower sees a real report on their own plant before any price. */
 export default function FirstCheck({ profile, onContinue, onBack, preview }: Props) {
   const [check, setCheck] = useState<Check | null>(() => preview?.check || readFirstCheck());
   const [view, setView] = useState<View>(() => preview?.view || (readFirstCheck() ? 'result' : canRunFirstCheck() ? 'start' : 'example'));
   const [photo, setPhoto] = useState<string | null>(preview?.check?.image || null);
   const [error, setError] = useState<string | null>(null);
-  const [line, setLine] = useState(0);
   const busy = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { if (!preview) recordEvent('onboarding_view', 'onboarding', { step: `first_check_${view}` }); }, [view, preview]);
-  useEffect(() => {
-    if (view !== 'checking') return;
-    const timer = setInterval(() => setLine(n => Math.min(n + 1, WAITING.length - 1)), 4000);
-    return () => clearInterval(timer);
-  }, [view]);
 
   const run = async (source: CameraSource) => {
     if (busy.current) return;
     busy.current = true; setError(null);
     let image = '';
+    void wakeUpBackend(); // The server is ready by the time the photo is chosen.
     try {
-      // 1600 px keeps leaf detail and lets the finished report be stored on the phone.
-      const picked = await Camera.getPhoto({ quality: 80, width: 1600, allowEditing: false, resultType: CameraResultType.DataUrl, source });
+      const picked = await Camera.getPhoto({ ...PHOTO_SETTINGS, allowEditing: false, resultType: CameraResultType.DataUrl, source });
       if (!picked.dataUrl) throw new Error('No photo returned');
       image = picked.dataUrl;
     } catch (cause) { setError(mediaSelectionError(cause)); busy.current = false; return; }
-    setPhoto(image); setLine(0); setView('checking');
+    setPhoto(image); setView('checking');
     try {
       const result = await diagnosePlant(image, { growMethod: profile.grow_mode, userProfile: profile });
       noteFirstCheckTry();
@@ -69,20 +63,21 @@ export default function FirstCheck({ profile, onContinue, onBack, preview }: Pro
 
   if (view === 'checking') return <JourneyFrame title="Checking your plant." description="Keep the app open while we read your photo.">
     <div className="first-check-photo is-checking">{photo && <img src={photo} alt="The plant photo you chose" />}<div className="first-check-scan" aria-hidden="true" /></div>
-    <p className="first-check-status" role="status">{WAITING[line]}</p>
+    <AnalysisProgress />
   </JourneyFrame>;
 
   if (view === 'result' && check) {
     const { result, image } = check;
     const score = Math.round(result.healthScore);
     const tone = result.severity === 'high' ? 'is-high' : result.severity === 'medium' ? 'is-medium' : 'is-low';
-    return <JourneyFrame title="Your plant’s report is ready." onBack={onBack} action="See my full care plan" onAction={() => onContinue('first_check')}>
+    return <JourneyFrame title="Your plant’s report is ready." onBack={onBack} action="Get My Full Care Plan" onAction={() => onContinue('first_check')}>
       <section className={`first-check-report ${tone}`} data-testid="first-check-result" aria-label="Your plant health report">
         <div className="first-check-photo"><img src={image} alt="Your plant" /></div>
         <div className="first-check-finding">
           <span className="first-check-score" aria-label={`AI health score ${score} out of 100`}><strong>{score}</strong><small>/100</small></span>
           <div><p>{result.growthStage} · {result.severity} severity</p><h2>{result.diagnosis}</h2></div>
         </div>
+        {result.evidence && <p className="first-check-evidence"><strong>What we saw</strong>{result.evidence}</p>}
       </section>
       <section className="first-check-locked" aria-label="Included with Pro"><h3>In your full report</h3><ul>
         {lockedParts(result).map(part => <li key={part}><Lock size={16} aria-hidden="true" />{part}</li>)}
@@ -91,7 +86,7 @@ export default function FirstCheck({ profile, onContinue, onBack, preview }: Pro
     </JourneyFrame>;
   }
 
-  if (view === 'example') return <JourneyFrame title="Here’s what a report looks like." description="A health score, clear next checks, and a record you can come back to." onBack={canRunFirstCheck() && !preview ? () => setView('start') : onBack} action="Continue" onAction={() => onContinue('example')}>
+  if (view === 'example') return <JourneyFrame title="Here’s what a report looks like." description="A health score, clear next checks, and a record you can come back to." onBack={canRunFirstCheck() && !preview ? () => setView('start') : onBack} action="Get This for My Grow" onAction={() => onContinue('example')}>
     <SampleReport />
   </JourneyFrame>;
 

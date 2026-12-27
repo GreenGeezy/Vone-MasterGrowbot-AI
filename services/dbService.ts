@@ -4,6 +4,7 @@ import { supabase, ensureProfileExists } from './supabaseClient';
 import { GrowTask, Plant, Strain } from '../types';
 import { STRAIN_DATABASE } from '../data/strains';
 import { formatStrainValue } from '../utils/strainSearch';
+import { fitPhoto } from './photoSize';
 
 // --- Local Storage Helpers ---
 
@@ -57,6 +58,7 @@ export const uploadImage = async (base64: string, path: string): Promise<string 
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return null; // Should not trigger now due to anon auth
 
+    if (base64.startsWith('data:')) base64 = await fitPhoto(base64);
     const contentType = base64.startsWith('data:')
       ? /^data:(image\/(?:jpeg|png|webp|gif|heic|heif));base64,/i.exec(base64)?.[1]?.toLowerCase()
       : 'image/jpeg'; // Legacy camera callers pass bare JPEG base64.

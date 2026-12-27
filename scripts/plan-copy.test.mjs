@@ -8,12 +8,12 @@ const { planBenefit, trialDuration, proPurchaseLabel, monthlyEquivalent } = awai
 
 test('Pro CTA promises a trial only for verified eligibility and a valid free offer', () => {
   const intro = {price:0, period:'P3D'};
-  assert.equal(proPurchaseLabel(true,intro),'Start 3-Day Free Trial');
-  assert.equal(proPurchaseLabel(false,intro),'Continue');
-  assert.equal(proPurchaseLabel(true,{...intro,price:1}),'Continue');
-  assert.equal(proPurchaseLabel(true,{price:0}),'Continue');
-  assert.equal(proPurchaseLabel(true,null),'Continue');
-  assert.equal(proPurchaseLabel(true,{price:0,period:'P1W'}),'Start 1-Week Free Trial');
+  assert.equal(proPurchaseLabel(true,intro),'Start My 3-Day Free Trial');
+  assert.equal(proPurchaseLabel(false,intro),'Start Growing with Pro');
+  assert.equal(proPurchaseLabel(true,{...intro,price:1}),'Start Growing with Pro');
+  assert.equal(proPurchaseLabel(true,{price:0}),'Start Growing with Pro');
+  assert.equal(proPurchaseLabel(true,null),'Start Growing with Pro');
+  assert.equal(proPurchaseLabel(true,{price:0,period:'P1W'}),'Start My 1-Week Free Trial');
 });
 
 test('annual comparison uses actual numeric price and preserves currency', () => {

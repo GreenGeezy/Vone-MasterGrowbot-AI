@@ -125,14 +125,22 @@ async function finalizeUsage(admin: ReturnType<typeof serverClient>, userId: str
   if (error) console.error("Usage finalization failed", { reserved });
 }
 
-async function callOpenRouter(apiKey: string, model: string, messages: ChatMessage[], maxTokens: number, video: boolean, timeoutMs: number) {
+/** Bookkeeping must finish, but the grower should not wait for it. */
+async function afterReply(work: Promise<void>) {
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (promise: Promise<unknown>) => void } }).EdgeRuntime;
+  if (runtime?.waitUntil) runtime.waitUntil(work.catch(() => console.error("Usage finalization failed")));
+  else await work;
+}
+
+async function callOpenRouter(apiKey: string, model: string, messages: ChatMessage[], maxTokens: number, mode: string, timeoutMs: number) {
+  const video = mode === "video_visual_analysis";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(OPENROUTER_URL, {
       method: "POST", signal: controller.signal,
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "HTTP-Referer": REFERER, "X-Title": TITLE },
-      body: JSON.stringify({ model, messages, temperature: video ? 0.2 : 0.4, max_tokens: maxTokens, ...(video ? { response_format: VIDEO_RESPONSE_FORMAT } : {}) }),
+      body: JSON.stringify({ model, messages, temperature: video ? 0.2 : 0.4, max_tokens: maxTokens, ...(video ? { response_format: VIDEO_RESPONSE_FORMAT } : {}), ...(model === MODEL_ROUTING.diagnosis ? { reasoning: { effort: "low" } } : {}), usage: { include: true } }),
     });
     const payload = await response.json().catch(() => ({})) as OpenRouterResponse;
     if (!response.ok) throw Object.assign(new FunctionError(payload.error?.message || `OpenRouter request failed with ${response.status}`, response.status, "provider_error"), { usagePayload: payload });
@@ -145,6 +153,9 @@ async function callOpenRouter(apiKey: string, model: string, messages: ChatMessa
   } finally { clearTimeout(timer); }
 }
 
+// A photo report normally takes 5 to 15 seconds. After 25 the fallback model answers instead of leaving the grower waiting.
+const DIAGNOSIS_TIMEOUT_MS = 25000;
+const ATTEMPT_TIMEOUT_MS = 45000;
 async function generate(body: Record<string, unknown>, admin: ReturnType<typeof serverClient>, userId: string, primaryReservation: number) {
   const apiKey = Deno.env.get("OPENROUTER_API_KEY");
   if (!apiKey) throw new FunctionError("AI service is unavailable", 503, "provider_unavailable");
@@ -166,7 +177,8 @@ async function generate(body: Record<string, unknown>, admin: ReturnType<typeof 
     const reserved = index === 0 ? primaryReservation : (await reserveUsage(admin, userId, mode, model, false)).amount;
     let usagePayload: OpenRouterResponse | undefined;
     try {
-      const generated = await callOpenRouter(apiKey, model, messages, maxTokens, video, Math.max(1, Math.min(45000, deadline - Date.now())));
+      const limit = mode === "diagnosis" && index === 0 ? DIAGNOSIS_TIMEOUT_MS : ATTEMPT_TIMEOUT_MS;
+      const generated = await callOpenRouter(apiKey, model, messages, maxTokens, mode, Math.max(1, Math.min(limit, deadline - Date.now())));
       usagePayload = generated.payload;
       return { result: video ? parseVideoResult(generated.text) : generated.text, model };
     } catch (error) {
@@ -175,7 +187,7 @@ async function generate(body: Record<string, unknown>, admin: ReturnType<typeof 
       if ([400, 401, 402, 403, 422].includes(statusOf(error))) break;
     } finally {
       // A malformed response still incurred usage; settle exactly once even if parsing fails.
-      await finalizeUsage(admin, userId, reserved, usagePayload);
+      await afterReply(finalizeUsage(admin, userId, reserved, usagePayload));
     }
   }
   throw lastError || new FunctionError("All model attempts failed", 502, "provider_error");
@@ -184,9 +196,11 @@ async function generate(body: Record<string, unknown>, admin: ReturnType<typeof 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
+    // The photo keeps arriving while the session is checked.
+    const incoming = req.json().then((value) => value as Record<string, unknown>, () => null);
     const user = await authenticatedUser(req);
-    let body: Record<string, unknown>;
-    try { body = await req.json(); } catch { return jsonResponse({ error: "Invalid JSON body", code: "invalid_json" }, 400); }
+    const body = await incoming;
+    if (!body || typeof body !== "object") return jsonResponse({ error: "Invalid JSON body", code: "invalid_json" }, 400);
     const mode = typeof body.mode === "string" ? body.mode : "";
     if (mode === "wakeup") return jsonResponse({ message: "Backend awake", result: "Ready" });
     // Same JWT-derived identity and entitlement check as video, without media or usage charges.

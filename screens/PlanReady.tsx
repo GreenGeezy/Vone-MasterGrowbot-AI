@@ -41,8 +41,8 @@ export default function PlanReady({ profile, onStart, onOwnPhoto, onEdit, previe
   const setup = profile.growSetupUndecided || !profile.grow_mode ? null : profile.grow_mode === 'Indoor' ? 'Indoors' : profile.grow_mode === 'Outdoor' ? 'Outdoors' : 'Greenhouse';
   const level = isNew ? 'Not started yet' : profile.experienceUndecided ? null : profile.experience === 'Expert' ? 'Experienced' : profile.experience === 'Intermediate' ? 'A few grows' : 'First grow';
   return <JourneyFrame title={isNew ? 'Your first-grow plan is ready.' : 'Your grow plan is ready.'} onBack={() => onEdit(4)} action={trialButton(trial)} onAction={onStart} footer={<>
-    <p className="plan-ready-terms">{trial ? 'No charge today. Choose your plan next.' : 'See plans and prices next.'}</p>
-    {!isNew && (report || canRunFirstCheck()) && <button type="button" className="journey-text-button" onClick={onOwnPhoto}>{report ? 'See my plant’s report' : 'Use a photo of my own plant'}</button>}
+    <p className="plan-ready-terms">{trial ? 'No payment due today. Plans and prices are next.' : 'Plans and prices are next.'}</p>
+    {!isNew && (report || canRunFirstCheck()) && <button type="button" className="journey-text-button" onClick={onOwnPhoto}>{report ? 'See my plant’s report' : 'Check my own plant first, free'}</button>}
   </>}>
     <section className="plan-ready-goal">
       <div><p>Your goal</p><h2>{goal?.title || 'Grow with confidence'}</h2></div>

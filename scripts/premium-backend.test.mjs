@@ -138,3 +138,22 @@ test('anonymous Supabase identity persists and profile creation avoids empty ups
   assert.match(authSessionSource, /auth\.signInAnonymously\(\)/);
   assert.doesNotMatch(supabaseSource, /ignoreDuplicates: true[\s\S]{0,80}\.select\(\)/);
 });
+
+test('photo reports use light thinking, name the evidence first, and never wait long for the first model', () => {
+  const photo = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==';
+  const text = prompt => core.buildMessages({ mode: 'diagnosis', prompt, image: photo })[1].content[0].text;
+  assert.match(text('Reply with JSON: {"diagnosis":""}'), /extra key FIRST[\s\S]*"evidence"/);
+  assert.equal(text('Describe this plant.'), 'Describe this plant.');
+  assert.doesNotMatch(JSON.stringify(core.buildMessages({ mode: 'chat', prompt: 'My "diagnosis" was wrong', image: photo })), /extra key FIRST/);
+  assert.match(indexSource, /model === MODEL_ROUTING\.diagnosis \? \{ reasoning: \{ effort: "low" \} \}/);
+  assert.match(indexSource, /DIAGNOSIS_TIMEOUT_MS = 25000/);
+  assert.doesNotMatch(indexSource, /body\.lab|usage: generated/);
+});
+
+test('a large photo is checked without decoding all of it, and a bad one is still refused', () => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(1_000_000, 7)]).toString('base64');
+  assert.equal(core.toImageDataUrl(`data:image/jpeg;base64,${jpeg}`).length, jpeg.length + 'data:image/jpeg;base64,'.length);
+  assert.throws(() => core.toImageDataUrl(`data:image/png;base64,${jpeg}`), /does not match/);
+  assert.throws(() => core.toImageDataUrl(`data:image/jpeg;base64,${jpeg.slice(0, 2000)}!!`), /Malformed/);
+  assert.throws(() => core.toImageDataUrl(`data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(9 * 1024 * 1024)]).toString('base64')}`), /8 MB/);
+});

@@ -75,12 +75,12 @@ export default function Onboarding({ onComplete, onRestore, initialStep }: { onC
     setTimeout(() => goOn(next), 260);
   };
 
-  if (draft.step === 0) return <JourneyFrame title="Know what your plant needs next." action="See an example report" onAction={() => move(1)} footer={<button type="button" className="journey-text-button" onClick={onRestore}>Restore Purchases</button>}>
+  if (draft.step === 0) return <JourneyFrame title="Know what your plant needs next." action="Grow My Best Plants" onAction={() => move(1)} footer={<button type="button" className="journey-text-button" onClick={onRestore}>Restore Purchases</button>}>
     <WelcomeHero onSeeReport={() => move(1)} />
     <p className="welcome-sub">One photo gives you a health score and clear next steps. Haven’t started growing? Get a plan for your first grow.</p>
     <PaywallTestimonials />
   </JourneyFrame>;
-  if (draft.step === 1) return <JourneyFrame title="Yellow leaves. Is it serious?" description="Here’s what MasterGrowbot found in this photo." onBack={() => move(0)} action="Build my grow plan" onAction={() => move(2)}>
+  if (draft.step === 1) return <JourneyFrame title="Yellow leaves. Is it serious?" description="Here’s what MasterGrowbot found in this photo." onBack={() => move(0)} action="Get This for My Grow" onAction={() => move(2)}>
     <SampleReport />
     <p className="journey-note">This is an example. AI reads visible signs in a photo and can be wrong, so check your plant in person too.</p>
   </JourneyFrame>;
