@@ -453,11 +453,6 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile, firstCh
               </button>;
             })}
           </div>
-          {trialEligible && selectedPkg && <ol className="trial-timeline" aria-label="How your free trial works">
-            <li><span aria-hidden="true">1</span><p><strong>Today</strong>Full Pro access. No payment due.</p></li>
-            <li><span aria-hidden="true">2</span><p><strong>During your trial</strong>{profile?.notStartedYet ? 'Pick your strain and set up your first plant.' : 'Check your plant, then check it again to see its score change.'}</p></li>
-            <li><span aria-hidden="true">3</span><p><strong>After {trialDuration(selectedPkg.product.introPrice)}</strong>{selectedPkg.product.priceString} per {selectedPkg.packageType === 'WEEKLY' ? 'week' : selectedPkg.packageType === 'ANNUAL' ? 'year' : 'month'} unless you cancel at least 24 hours before the trial ends.</p></li>
-          </ol>}
 
           <div className="mt-5"><ul className="pro-benefits">
             {[...(firstCheck ? [{icon:'📓',label:benefits.journal}, {icon:'🧬',label:benefits.references}] : []), {icon:'📈',label:'A 7-day grow plan with score re-checks'}, {icon:'📅',label:'Tasks and follow-ups for every plant'}, {icon:'📤',label:'Shareable plant health reports'}].map(({icon,label}) => <li key={label} className="flex items-center gap-2"><span aria-hidden="true" className="text-base shrink-0">{icon}</span>{label}</li>)}
