@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
 import {proFirstRelease} from '../services/releaseFeatures';
 import { UserProfile } from '../types';
 import {
@@ -27,6 +28,8 @@ const COOL_AVATARS = [
 ];
 
 const Profile: React.FC<ProfileProps> = ({ userProfile, onUpdateProfile, onSignOut, onViewTutorial }) => {
+    const [version, setVersion] = useState('');
+    useEffect(() => { if (Capacitor.isNativePlatform()) CapacitorApp.getInfo().then(info => setVersion(info.version)).catch(() => {}); }, []);
     // Local state for modals
     const [showSupportModal, setShowSupportModal] = useState(false);
     const [showFeedbackModal, setShowFeedbackModal] = useState(false);
@@ -190,7 +193,7 @@ const Profile: React.FC<ProfileProps> = ({ userProfile, onUpdateProfile, onSignO
             <div className="pt-12 pb-8 px-6 text-center relative">
 
                 {/* Streak Badge */}
-                {userProfile.streak && userProfile.streak > 0 && (
+                {Number(userProfile.streak) > 0 && (
                     <div className="absolute top-4 right-4 animate-in fade-in slide-in-from-top-4">
                         <div className="flex flex-col items-center">
                             <div className="relative">
@@ -350,7 +353,7 @@ const Profile: React.FC<ProfileProps> = ({ userProfile, onUpdateProfile, onSignO
                 </div>
 
                 <div className="text-center pb-8 opacity-40">
-                    <p className="text-[10px] font-bold text-gray-500 uppercase">Version 1.6.13</p>
+                    {version && <p className="text-xs text-gray-500">Version {version}</p>}
                 </div>
             </div>
 

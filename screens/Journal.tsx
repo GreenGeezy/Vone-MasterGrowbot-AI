@@ -10,6 +10,10 @@ import { proFirstRelease } from '../services/releaseFeatures';
 import { recordEvent } from '../services/premiumLibrary';
 import { analyzeGrowLog } from '../services/geminiService';
 import { withTimeout } from '../services/appInitializer';
+import { entryTime, previousCheck } from '../services/growPlan';
+import PlantReport, { scoreWord } from '../components/PlantReport';
+/** A saved photo report, or null for ordinary notes and video reports. */
+const savedReport = (entry: any) => entry?.diagnosisData && Number.isFinite(Number(entry.diagnosisData.healthScore)) && entry.diagnosisData.diagnosis ? entry.diagnosisData : null;
 const summary = (entry: any) =>
   typeof entry.aiAnalysis?.summary === "string" ? entry.aiAnalysis.summary : "";
 export default function Journal({
@@ -53,7 +57,7 @@ export default function Journal({
     .filter(
       (i) =>
         filter === "All" ||
-        (filter === "Notes" ? i.feedType === "note" : i.feedType === "task")
+        (filter === "Tasks" ? i.feedType === "task" : i.feedType === "note" && (filter === "Reports") === Boolean(journalShareSummary(i)))
     )
     .sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
   const saveNote = async (note: any) => {
@@ -79,11 +83,11 @@ export default function Journal({
     <div className="bg-surface min-h-screen pb-32 pt-[max(3rem,env(safe-area-inset-top))] px-5">
       <h1 className="text-2xl font-black">Journal</h1>
       <p className="text-sm text-gray-600 mt-1 mb-4">
-        Keep a photo, note what changed, and plan your next check.
+        Every report, photo, and note for each plant, in order.
       </p>
       {plants.length > 0 ? (
         <label className="block text-xs font-bold text-gray-600 mb-4">
-          Saving notes to
+          Plant
           <select
             aria-label="Journal plant"
             value={plant?.id || ""}
@@ -109,7 +113,7 @@ export default function Journal({
           onClick={() => setCreator(true)}
           className="min-h-12 rounded-xl bg-emerald-600 text-white py-3 font-bold disabled:opacity-40"
         >
-          Add check-in
+          Add note or photo
         </button>
         <button
           onClick={() => setTaskEditor({})}
@@ -120,7 +124,7 @@ export default function Journal({
       </div>
 
       <div className="flex gap-2 mb-4" aria-label="Journal filters">
-        {["All", "Notes", "Tasks"].map((f) => (
+        {["All", "Reports", "Notes", "Tasks"].map((f) => (
           <button
             key={f}
             aria-pressed={filter === f}
@@ -134,8 +138,8 @@ export default function Journal({
         ))}
       </div>
       <p className="text-xs text-gray-500 mb-3">
-        {entries.length} saved notes ·{" "}
-        {scopedTasks.filter((t: any) => !t.isCompleted).length} open tasks
+        {entries.length} saved {entries.length === 1 ? "entry" : "entries"} ·{" "}
+        {scopedTasks.filter((t: any) => !t.isCompleted).length} open {scopedTasks.filter((t: any) => !t.isCompleted).length === 1 ? "task" : "tasks"}
       </p>
       {error && (
         <p role="alert" className="text-sm text-red-700 mb-3">
@@ -153,6 +157,21 @@ export default function Journal({
               onDelete={onDeleteTask}
               busy={busyActions.includes(`task:${item.id}`)}
             />
+          ) : savedReport(item) ? (
+            <button
+              key={`report:${item.id}`}
+              type="button"
+              data-testid="journal-report"
+              onClick={() => {
+                setError("");
+                setEntry(item);
+              }}
+              className="journal-report"
+            >
+              {(item.image || item.imageUri) ? <img src={item.image || item.imageUri} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} /> : <span className="journal-report-blank" aria-hidden="true" />}
+              <span className="journal-report-copy"><small>{item.date}</small><strong>{savedReport(item).diagnosis}</strong><em>{scoreWord(Number(savedReport(item).healthScore))} · Open report</em></span>
+              <span className={`journal-report-score is-${savedReport(item).severity || "low"}`} aria-label={`Health score ${Math.round(Number(savedReport(item).healthScore))} out of 100`}>{Math.round(Number(savedReport(item).healthScore))}</span>
+            </button>
           ) : (
             <button
               key={`note:${item.id}`}
@@ -196,11 +215,13 @@ export default function Journal({
       {!feed.length && (
         <div className="rounded-2xl bg-white p-6 text-center">
           <h2 className="font-bold">
-            {filter === "Tasks" ? "Plan your next step" : "Start your record"}
+            {filter === "Tasks" ? "Plan your next step" : filter === "Reports" ? "No reports for this plant yet" : "Start your record"}
           </h2>
           <p className="text-sm text-gray-500 mt-2">
             {filter === "Tasks"
               ? "Add a task with a date and mark it done here or on Home."
+              : filter === "Reports"
+              ? "Check a plant photo. The report saves here by itself."
               : "A quick note or photo today gives you something to compare next time."}
           </p>
         </div>
@@ -239,7 +260,7 @@ export default function Journal({
           >
             <div className="p-4 border-b flex justify-between items-center">
               <h2 className="font-bold">
-                {entry.type || "Note"} · {entry.date}
+                {savedReport(entry) ? "Plant health report" : entry.type || "Note"} · {entry.date}
               </h2>
               <button
                 onClick={() => setEntry(null)}
@@ -248,8 +269,8 @@ export default function Journal({
                 Close
               </button>
             </div>
-            <div className="overflow-y-auto p-5">
-              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+            <div className={`overflow-y-auto ${savedReport(entry) ? "p-3" : "p-5"}`}>
+              {savedReport(entry) ? <PlantReport report={savedReport(entry)} image={entry.image || entry.imageUri} prior={previousCheck(plant, entryTime(entry))} /> : <><p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
                 {plainNote(entry.notes)}
               </p>
               {(entry.image || entry.imageUri) && (
@@ -258,7 +279,7 @@ export default function Journal({
                   alt="Journal attachment"
                   className="rounded-xl w-full mt-4"
                 />
-              )}
+              )}</>}
               {summary(entry) && (
                 <p className="whitespace-pre-wrap text-sm bg-emerald-50 p-4 rounded-xl mt-4">
                   {summary(entry)}
@@ -274,7 +295,7 @@ export default function Journal({
             <button
               disabled={deleting}
               onClick={async () => {
-                if (!window.confirm("Delete this note?")) return;
+                if (!window.confirm(savedReport(entry) ? "Delete this report?" : "Delete this note?")) return;
                 setDeleting(true);
                 try {
                   if ((await onDeleteEntry(entry.id, plant?.id)) === false)
@@ -288,7 +309,7 @@ export default function Journal({
               }}
               className="min-h-12 py-3 text-red-600 border-t font-bold"
             >
-              {deleting ? "Deleting…" : "Delete note"}
+              {deleting ? "Deleting…" : savedReport(entry) ? "Delete report" : "Delete note"}
             </button>
           </div>
         </div>

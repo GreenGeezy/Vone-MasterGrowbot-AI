@@ -2,7 +2,8 @@ import { persistedTaskId, taskRequest } from './taskRequest';
 
 import { supabase, ensureProfileExists } from './supabaseClient';
 import { GrowTask, Plant, Strain } from '../types';
-import { STRAIN_DATABASE } from '../data/strains';
+import { STRAIN_LIBRARY } from '../data/library';
+import { STARTER_PLANT } from './starterPlant';
 import { formatStrainValue } from '../utils/strainSearch';
 import { fitPhoto } from './photoSize';
 
@@ -116,7 +117,7 @@ const mapTaskRow = (row: any): GrowTask => ({
 });
 
 const mapPlantRow = (row: any, journal: any[], tasks: GrowTask[], streak: number): Plant => {
-  const strainDetails = row.strain_details || STRAIN_DATABASE.find(s => s.name === row.strain);
+  const strainDetails = row.strain_details || STRAIN_LIBRARY.find(s => s.name === row.strain);
   return {
     id: row.id,
     name: row.name || `My ${row.strain || 'Plant'}`,
@@ -172,7 +173,7 @@ export const createPlantRecord = async (strain: any): Promise<Plant | null> => {
   const localPlant: Plant = {
     id: `local_plant_${Date.now()}`,
     name: `My ${strain.name || 'Plant'}`,
-    strain: strain.name || 'Generic',
+    strain: strain.strain || strain.name || 'Generic',
     strainDetails: strain,
     stage: 'Seedling',
     healthScore: 100,
@@ -251,7 +252,7 @@ export const loadGrowData = async (streak: number, withStarterPlant = true): Pro
   }
 
   if ((!plantRows || plantRows.length === 0) && withStarterPlant) {
-    const created = await createPlantRecord(STRAIN_DATABASE[0]);
+    const created = await createPlantRecord(STARTER_PLANT);
     plantRows = created && !created.id.startsWith('local_') ? [{
       id: created.id,
       name: created.name,

@@ -4,10 +4,10 @@ import type { UserProfile } from '../types';
 export function growerBenefits(profile?: Partial<UserProfile> | null) {
   if (profile?.notStartedYet) return {
     headline: 'Start your first grow with a plan.',
-    description: 'Pick your strain, set up your plant, and know what to check when something looks off.',
-    photo: 'Health score and next steps from any photo',
-    journal: 'Tasks, photos, and notes from day one',
-    references: 'Strain library with THC, CBD, and terpenes',
+    description: 'Know what to buy, what to do at every stage, and what to check when something looks off.',
+    photo: 'Seed-to-harvest guide, one stage at a time',
+    journal: 'Strain library with beginner-friendly autoflowers',
+    references: 'Health score and next steps from any photo',
     summary: 'Pick a strain, set up your first plant, and check it with a photo when it sprouts.',
     video: 'Review multiple views when you have a plant to check.',
   };

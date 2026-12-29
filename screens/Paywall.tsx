@@ -45,7 +45,7 @@ const TESTIMONIALS = [
 
 const FEATURES = [
   { icon: '📸', title: 'AI Plant Health Analysis', desc: 'Review visible signs in photos' },
-  { icon: '🧬', title: '300 Strain Profiles', desc: 'Detailed strain reference library' },
+  { icon: '🧬', title: 'Strain Profiles', desc: 'Detailed strain reference library' },
   { icon: '🌱', title: 'Personalized Grow Guidance', desc: 'Adapted to your setup' },
   { icon: '🪴', title: 'Smart Grow Journal', desc: 'Track each grow cycle' },
   { icon: '⏰', title: 'Daily Reminders & Tasks', desc: 'Keep care on schedule' },
@@ -455,7 +455,7 @@ const Paywall: React.FC<PaywallProps> = ({ onClose, onPurchase, profile, firstCh
           </div>
 
           <div className="mt-5"><ul className="pro-benefits">
-            {[...(firstCheck ? [{icon:'📓',label:benefits.journal}, {icon:'🧬',label:benefits.references}] : []), {icon:'📈',label:'A 7-day grow plan with score re-checks'}, {icon:'📅',label:'Tasks and follow-ups for every plant'}, {icon:'📤',label:'Shareable plant health reports'}].map(({icon,label}) => <li key={label} className="flex items-center gap-2"><span aria-hidden="true" className="text-base shrink-0">{icon}</span>{label}</li>)}
+            {[...(firstCheck ? [{icon:'📓',label:benefits.journal}, {icon:'🧬',label:benefits.references}] : []), {icon:'📈',label:'A 7-day grow plan with score re-checks'}, ...(profile?.notStartedYet ? [] : [{icon:'📖',label:'A seed-to-harvest guide for every stage'}]), {icon:'📅',label:'Tasks and follow-ups for every plant'}, {icon:'📤',label:'Shareable plant health reports'}].map(({icon,label}) => <li key={label} className="flex items-center gap-2"><span aria-hidden="true" className="text-base shrink-0">{icon}</span>{label}</li>)}
           </ul>
           <p className="text-xs text-slate-600 mb-4">Video analysis requires Premium and is not included in Pro.</p></div>
           {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 text-red-800 p-3 text-sm">{error}</p>}

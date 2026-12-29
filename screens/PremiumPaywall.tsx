@@ -26,6 +26,10 @@ import { getLibraryConfig, safeConfig, recordEvent, setAnalyticsReceipt } from '
 
 import { monthlyEquivalent } from '../services/planCopy';
 import type { UserProfile } from '../types';
+import { PREMIUM_EXTRA_STRAINS, STRAIN_LIBRARY } from '../data/library';
+
+const PRO_STRAINS = STRAIN_LIBRARY.length;
+const ALL_STRAINS = PRO_STRAINS + PREMIUM_EXTRA_STRAINS;
 interface PremiumPaywallProps {
   profile?: Partial<UserProfile> | null;
   entryPoint?: 'video' | 'catalog' | 'report' | 'start';
@@ -168,15 +172,15 @@ const PremiumPaywall: React.FC<PremiumPaywallProps> = ({ onClose, onUnlocked, re
   const library = features.catalog && features.catalogCount === 300;
   const fromLibrary = entryPoint === 'catalog' && library;
   const heroCopy = fromLibrary
-    ? { title: strainName ? `Open ${strainName} and 299 more strains.` : 'Double your strain library.', detail: 'Premium takes your library from 300 to 600 profiles, and adds video reports.' }
+    ? { title: strainName ? `Open ${strainName} and 299 more strains.` : 'Get 300 more strains.', detail: `Premium takes your library from ${PRO_STRAINS} to ${ALL_STRAINS} profiles, and adds video reports.` }
     : { title: entryPoint === 'report' ? 'See the whole plant, not just one leaf.' : 'See what one photo can’t show.', detail: 'Film your plant for up to 20 seconds. One report checks the leaves, the canopy, and the room.' };
   const included = [
-    ...(fromLibrary ? ['600 strain profiles, 300 more than Pro'] : []),
+    ...(fromLibrary ? [`${ALL_STRAINS} strain profiles, 300 more than Pro`] : []),
     'Health score and main finding from your video',
     'Which areas to look at more closely',
     'Canopy and room checks for your whole grow',
     'Care steps you can add to your tasks',
-    ...(library && !fromLibrary ? ['600 strain profiles, 300 more than Pro'] : []),
+    ...(library && !fromLibrary ? [`${ALL_STRAINS} strain profiles, 300 more than Pro`] : []),
   ];
 
   const purchase = async () => {
@@ -318,7 +322,7 @@ const PremiumPaywall: React.FC<PremiumPaywallProps> = ({ onClose, onUnlocked, re
         <table className="premium-compare mb-5"><caption>What changes with Premium</caption><thead><tr><th scope="col"><span className="sr-only">Feature</span></th><th scope="col">Pro</th><th scope="col">Premium</th></tr></thead><tbody>
           <tr><th scope="row">Photo plant health reports</th><td>Included</td><td>Included</td></tr>
           <tr><th scope="row">Grow journal and tasks</th><td>Included</td><td>Included</td></tr>
-          {features.catalog && features.catalogCount===300 && <tr><th scope="row">Strain profiles</th><td>300</td><td>600</td></tr>}
+          {features.catalog && features.catalogCount===300 && <tr><th scope="row">Strain profiles</th><td>{PRO_STRAINS}</td><td>{ALL_STRAINS}</td></tr>}
           <tr><th scope="row">Video plant reports</th><td>Not included</td><td>Included</td></tr>
         </tbody></table>
 
@@ -340,7 +344,7 @@ const PremiumPaywall: React.FC<PremiumPaywallProps> = ({ onClose, onUnlocked, re
         {!pending && selectedPackage && <p className="mb-2 text-center text-sm font-semibold text-slate-700">{selectedPackage.product.priceString} total per {periodFor(selectedPackage)} • Pro included</p>}
         {!pending && !verificationFailed && selectedPackage && <p className="text-xs text-center text-slate-600 mb-2">No free trial.</p>}
         <button onClick={pending || verificationFailed ? checkStatus : purchase} disabled={busy || loading || (!pending && !verificationFailed && !selected)} className="w-full rounded-2xl bg-emerald-800 text-white py-3 font-black disabled:opacity-50 flex justify-center items-center gap-2">
-          {busy ? 'Checking subscription…' : verificationFailed ? 'Retry verification' : pending ? 'Check status' : fromLibrary ? 'Unlock 600 Strains and Video' : <><Film size={19} /> Unlock Video Reports</>}
+          {busy ? 'Checking subscription…' : verificationFailed ? 'Retry verification' : pending ? 'Check status' : fromLibrary ? `Unlock ${ALL_STRAINS} Strains and Video` : <><Film size={19} /> Unlock Video Reports</>}
         </button>
         <p className="text-xs text-slate-600 text-center mt-2 leading-relaxed">Auto-renews until canceled. Apple confirms billing adjustments and when your plan starts.</p>
         <div className="flex flex-wrap justify-center gap-x-3 mt-2 text-xs text-slate-600 font-bold">

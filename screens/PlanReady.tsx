@@ -4,7 +4,7 @@ import type { UserProfile } from '../types';
 import JourneyFrame from '../components/JourneyFrame';
 import Growbot from '../components/Growbot';
 import PaywallTestimonials from '../components/PaywallTestimonials';
-import { STRAIN_DATABASE } from '../data/strains';
+import { STRAIN_LIBRARY } from '../data/library';
 import { canRunFirstCheck, readFirstCheck } from '../services/firstCheck';
 import { goalDetails } from '../services/onboardingState';
 import { recordEvent } from '../services/premiumLibrary';
@@ -21,8 +21,8 @@ const GROWING = [
   { when: 'Day 7', title: 'Your progress report', detail: 'Day 1 and day 7, side by side.', icon: Check },
 ];
 const FIRST_GROW = [
-  { when: 'Now', title: 'Pick your strain', detail: `Browse ${STRAIN_DATABASE.length} strains with type, THC, CBD, and terpenes.`, icon: Dna },
-  { when: 'Next', title: 'Set up your first plant', detail: 'Add it to your journal with the tasks you want to remember.', icon: BookOpen },
+  { when: 'Now', title: 'Pick your strain', detail: `Browse ${STRAIN_LIBRARY.length} strains, with autoflowers and their days to harvest.`, icon: Dna },
+  { when: 'Next', title: 'Follow your seed-to-harvest guide', detail: 'What to buy, what to do at every stage, and when to move on.', icon: BookOpen },
   { when: 'When it sprouts', title: 'Check it with a photo', detail: 'Get a health score and what to do next, any time something looks off.', icon: Sprout },
   { when: 'Every week', title: 'Watch it progress', detail: 'Re-check, save, and see how your plant’s score changes.', icon: LineChart },
 ];

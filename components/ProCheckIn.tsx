@@ -14,6 +14,14 @@ function Sparkline({ scores }: { scores: number[] }) {
   return <svg className="grow-plan-spark" viewBox="0 0 100 42" aria-hidden="true"><polyline points={points.join(' ')} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /><circle cx={lastX} cy={lastY} r="3.5" fill="currentColor" /></svg>;
 }
 
+/** True while the plan card itself asks for the next photo, so Home does not show the same button twice. */
+export function planWantsPhoto(plants: any[], newGrower = false): boolean {
+  try { if (localStorage.getItem(DISMISS_KEY) === 'true') return false; } catch { /* Not dismissed. */ }
+  if (!plants?.length) return false;
+  const plan = buildGrowPlan(plants);
+  return !plan.started || plan.complete || !plan.checkedToday;
+}
+
 /** 7-day grow plan: gives a new grower one clear reason to come back each day. In-app only, no notifications. */
 export default function ProCheckIn({ plants, onAddPlant, onOpenJournal, onNavigateToPlant, onCheckPhoto, newGrower = false }: any) {
   const [dismissed, setDismissed] = useState(() => { try { return localStorage.getItem(DISMISS_KEY) === 'true'; } catch { return false; } });
@@ -25,7 +33,7 @@ export default function ProCheckIn({ plants, onAddPlant, onOpenJournal, onNaviga
       if (done > recorded) { localStorage.setItem(DONE_KEY, String(done)); recordEvent('checklist_step', 'home', { step: String(done) }); }
     } catch { /* Analytics never blocks the plan. */ }
   }, [done]);
-  const checkIn = () => (plants.length ? (onCheckPhoto || onOpenJournal) : onAddPlant)();
+  const checkIn = () => (onCheckPhoto || (plants.length ? onOpenJournal : onAddPlant))();
   const dismiss = () => { try { localStorage.setItem(DISMISS_KEY, 'true'); } catch { /* Hidden for this session. */ } setDismissed(true); };
   const track = <ol className="grow-plan-track" aria-label={`${done} of ${PLAN_MILESTONES.length} check-ins saved`}>
     {PLAN_MILESTONES.map((milestone, i) => <li key={milestone.day} className={i < done ? 'is-done' : i === done ? 'is-next' : ''}><span>{i < done ? <Check size={13} aria-hidden="true" /> : milestone.day}</span><small>Day {milestone.day}</small></li>)}
@@ -43,7 +51,7 @@ export default function ProCheckIn({ plants, onAddPlant, onOpenJournal, onNaviga
     <h2>Follow one plant for 7 days.</h2>
     <p className="grow-plan-note">Five quick photo check-ins. Watch its health score change and know what to check next.</p>
     {track}
-    <button type="button" className="grow-plan-action" onClick={checkIn}>Start with a photo check-in <ArrowRight size={17} aria-hidden="true" /></button>
+    <button type="button" className="grow-plan-action" onClick={checkIn}>Check My First Plant <ArrowRight size={17} aria-hidden="true" /></button>
   </section>;
 
   const first = plan.checks[0], last = plan.checks[plan.checks.length - 1];

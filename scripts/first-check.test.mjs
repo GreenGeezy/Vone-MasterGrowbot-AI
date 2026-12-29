@@ -56,13 +56,24 @@ test('locked items are counted from the report and never promise what it lacks',
 });
 test('nothing in the app schedules a notification about a trial ending',()=>{
   const files=['App.tsx',...['screens','components','services'].flatMap(d=>fs.readdirSync(d).filter(x=>/\.tsx?$/.test(x)).map(x=>d+'/'+x))];
-  for(const file of files){const source=fs.readFileSync(file,'utf8');assert.doesNotMatch(source,/LocalNotifications|local-notifications|Remind me|trial is ending/i,file);}
+  for(const file of files){const source=fs.readFileSync(file,'utf8');assert.doesNotMatch(source,/trial is ending|trial ends (soon|today|tomorrow)/i,file);if(file!=='services/recheckReminder.ts')assert.doesNotMatch(source,/LocalNotifications|local-notifications/,file);}
+  // The only notification is the photo reminder a grower asks for, and it never talks about money.
+  const reminder=fs.readFileSync('services/recheckReminder.ts','utf8');const sent=/title: '([^']+)', body: `([^`]+)`/.exec(reminder);assert.ok(sent);
+  assert.doesNotMatch(sent.slice(1).join(' '),/trial|price|subscri|charge|pro\b|premium|\$\d/i);
+  assert.match(fs.readFileSync('components/RecheckCard.tsx','utf8'),/onClick=\{\(\) => void set\(\)\}/);
 });
-test('the first saved report asks for a rating once',()=>{
-  const {noteSavedReport,REVIEW_KEY}=load('services/analysisReview.ts',{'@capacitor/core':{Capacitor:{getPlatform:()=>'ios'}}});const s=memory();
-  assert.equal(noteSavedReport(s),true);
-  s.setItem(REVIEW_KEY,JSON.stringify({saves:1,requested:true}));
-  assert.equal(noteSavedReport(s),false);
+test('ratings are asked after saved reports, spaced out, at most three times',()=>{
+  const {noteSavedReport,reviewDue,REVIEW_KEY}=load('services/analysisReview.ts',{'@capacitor/core':{Capacitor:{getPlatform:()=>'ios'}}});const s=memory();
+  const day=864e5,now=Date.now(),asked=(asks,at)=>s.setItem(REVIEW_KEY,JSON.stringify({...JSON.parse(s.getItem(REVIEW_KEY)),asks,askedAt:at}));
+  assert.equal(reviewDue(s,now),false);
+  noteSavedReport(s);assert.equal(reviewDue(s,now),true);
+  asked(1,now);assert.equal(reviewDue(s,now),false);
+  for(let i=0;i<3;i++)noteSavedReport(s);
+  assert.equal(reviewDue(s,now+day),false);assert.equal(reviewDue(s,now+4*day),true);
+  asked(2,now);for(let i=0;i<6;i++)noteSavedReport(s);assert.equal(reviewDue(s,now+22*day),true);
+  asked(3,now);for(let i=0;i<50;i++)noteSavedReport(s);assert.equal(reviewDue(s,now+400*day),false);
+  // A phone that was already asked by an older version is not asked again straight away.
+  s.setItem(REVIEW_KEY,JSON.stringify({saves:1,requested:true}));assert.equal(reviewDue(s,now),false);
 });
 test('every new event label is accepted by the live server rules',()=>{
   const {EVENTS,SURFACES,eventMetadata}=load('supabase/functions/premium-library/rules.ts');

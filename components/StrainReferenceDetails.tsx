@@ -8,6 +8,7 @@ type ReferenceProfile = {
   thc_level?: string;
   cbd_level?: string;
   most_common_terpene?: string;
+  days_to_harvest?: string;
 };
 
 const available = (value?: string) => Boolean(value?.trim() && !/^(not established|unknown|n\/a|undefined|null)$/i.test(value.trim()));
@@ -18,6 +19,7 @@ export default function StrainReferenceDetails({ profile }: { profile: Reference
     ['Breeder', profile.breeder],
     ['Classification', profile.classification],
     ['Lineage', profile.lineage],
+    ['Ready to harvest', profile.days_to_harvest],
     ['Reported THC', profile.thc_level],
     ['Reported CBD', profile.cbd_level],
     ['Reported terpene', profile.most_common_terpene],

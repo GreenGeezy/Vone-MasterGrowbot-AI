@@ -15,6 +15,14 @@ export interface ExtendedDiagnosisResult extends DiagnosisResult {
   preventionTips?: string[];
   /** What the AI could see in the photo, in one sentence. */
   evidence?: string;
+  /** The next most likely cause and one simple check that tells the two apart. */
+  alsoCheck?: { cause: string; how: string };
+  /** What the grower should see on the plant if the steps are working. */
+  goodSign?: string;
+  /** When a new photo is worth taking. */
+  recheckDays?: number;
+  /** Where this plant grows, kept with the report so it reads the same in the journal. */
+  growMethod?: 'Indoor' | 'Outdoor' | 'Greenhouse';
 }
 
 // --- Helpers ---
@@ -83,8 +91,16 @@ export async function diagnosePlant(
     3. Humidity (Mold/Droop)
     4. Nutrient deficiency/toxicity (if visible leaf symptoms)
     If no stress is visible, diagnosis is 'Healthy' and priority is 'Optimal'.
+    Tell look-alikes apart before you decide:
+    - Phosphorus or potassium: potassium burns a narrow, even yellow-then-brown rim while the rest of the leaf stays clean. Phosphorus also has dark olive, grey-brown or bronze patches spreading across the leaf itself, often next to older leaves that have already dried up.
+    - Magnesium or nitrogen: with nitrogen the veins fade along with the leaf. If any green is left along the veins or midrib of a yellow older leaf, it is magnesium.
+    - Magnesium or iron: magnesium starts on older, lower leaves. Iron starts on the newest leaves at the growing tip.
+    - Overfeeding or potassium: overfeeding burns only the very tips of otherwise dark green leaves.
 
     STEP 4 — CONFIDENCE: Lower your confidence score if the image is blurry, poorly lit, too far away, or shows only leaves without buds when assessing harvest.
+
+    STEP 5 — WORDING: Write for a home grower. Each fix step is one action in one or two short sentences: what to do, how much or how often, and what to look for. Never tell the grower to buy a branded product.
+    "alsoCheck": if the plant is healthy, use the most likely problem to watch for at this stage. "recheckDays": 1 or 2 when severity is high, 2 or 3 when medium, 3 to 7 when low.
 
     REQUIRED OUTPUT (JSON ONLY, no prose, no markdown fences):
     {
@@ -94,8 +110,11 @@ export async function diagnosePlant(
       "healthLabel": "Struggling" | "Poor" | "Suboptimal" | "Average" | "Good" | "Great" | "Thriving",
       "growthStage": "Seedling" | "Vegetative" | "Early Flower" | "Late Flower" | "Harvest",
       "confidence": 0-100,
-      "topAction": "The single most important immediate action",
+      "topAction": "The single most important thing to do today. One plain sentence under 20 words, starting with a verb",
       "fixSteps": ["Step 1", "Step 2", "Step 3"],
+      "alsoCheck": { "cause": "The next most likely cause, 2 to 5 words", "how": "One simple check the grower can do at home that tells it apart from the diagnosis, under 25 words" },
+      "goodSign": "What the grower should see on the plant if this is working, and roughly when, under 25 words",
+      "recheckDays": 1-7,
       "preventionTips": ["Proactive tip 1", "Proactive tip 2"],
       "yieldEstimate": "Estimate dry weight or 'N/A' if veg",
       "harvestWindow": "Evidence-based window per Step 2 rules, or 'N/A' for veg/seedling, or 'Insufficient detail' if image lacks harvest indicators",
@@ -119,9 +138,15 @@ export async function diagnosePlant(
     const jsonString = rawText.replace(/```json|```/g, '').trim();
     const result: ExtendedDiagnosisResult = JSON.parse(jsonString);
 
-    const { evidence, ...report } = result;
+    const { evidence, alsoCheck, goodSign, recheckDays, ...report } = result;
+    const line = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+    const cause = line(alsoCheck?.cause, 80), how = line(alsoCheck?.how, 260);
+    const days = Math.round(Number(recheckDays));
     return {
       ...report,
+      ...(cause && how ? { alsoCheck: { cause, how } } : {}),
+      ...(line(goodSign, 260) ? { goodSign: line(goodSign, 260) } : {}),
+      ...(days >= 1 && days <= 14 ? { recheckDays: days } : {}),
       ...(typeof evidence === 'string' && evidence.trim() ? { evidence: evidence.trim().slice(0, 300) } : {}),
       severity: result.severity || 'low',
       healthScore: result.healthScore ?? 80,

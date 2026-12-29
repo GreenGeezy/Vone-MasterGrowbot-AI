@@ -1,5 +1,13 @@
 import React, { useRef, useState } from "react";
 import { CheckCircle2, Circle, Trash2 } from "lucide-react";
+/** Today, Tomorrow, Dec 29: words instead of 2026-12-29. */
+export function dueLabel(date?: string, now = new Date()): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date || "");
+  if (!match) return "No date";
+  const due = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const days = Math.round((due.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000);
+  return days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday" : due.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
 export default function TaskRow({
   task,
   onEdit,
@@ -51,8 +59,8 @@ export default function TaskRow({
             {task.title}
           </span>
           <span className="block text-xs text-gray-500 mt-1">
-            {task.dueDate || "No date"} ·{" "}
-            {task.source === "ai_diagnosis" ? "From analysis" : "Task"}
+            {dueLabel(task.dueDate)}
+            {task.source === "ai_diagnosis" ? " · From your report" : ""}
             {task.recurrence && task.recurrence !== "once"
               ? ` · ${task.recurrence}`
               : ""}

@@ -38,6 +38,10 @@ export interface Strain {
   cbd_level?: string;
   most_common_terpene: string;
   description: string;
+  autoflower?: boolean;
+  breeder?: string;
+  classification?: string;
+  days_to_harvest?: string;
   imageUri?: string;     // URL or Base64 for custom strains
   userCreated?: boolean; // Flag to identify user-added strains
 }

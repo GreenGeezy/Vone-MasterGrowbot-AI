@@ -1,5 +1,8 @@
 import React, { useState } from "react";
-import ProCheckIn from '../components/ProCheckIn';
+import { ArrowRight, BookOpen } from 'lucide-react';
+import ProCheckIn, { planWantsPhoto } from '../components/ProCheckIn';
+import { latestStage } from '../services/growPlan';
+import { targetsFor } from '../services/stageTargets';
 import {proFirstRelease} from '../services/releaseFeatures';
 import PlantCard from "../components/PlantCard";
 import Growbot from "../components/Growbot";
@@ -17,11 +20,13 @@ export default function Home({
   onAddPlant,
   onOpenJournal,
   onCheckPhoto,
+  onOpenGuide,
   newGrower = false,
   busyActions = [],
 }: any) {
   const [editing, setEditing] = useState<any>(null);
   const [showDone, setShowDone] = useState(false);
+  const stage = targetsFor(latestStage(plants));
   const today = localDate();
   const pending = tasks
     .filter((t: any) => !t.isCompleted && (!t.dueDate || t.dueDate <= today))
@@ -50,7 +55,7 @@ export default function Home({
           <h1 className="text-2xl font-black">Your grow overview</h1>
           <p className="text-sm text-gray-600">
             {pending.length
-              ? `${pending.length} tasks ready for you`
+              ? `${pending.length} ${pending.length === 1 ? "task" : "tasks"} ready for you`
               : "No tasks due today"}
           </p>
         </div>
@@ -61,7 +66,8 @@ export default function Home({
         <button onClick={onOpenJournal}><strong>{plants.reduce((count: number, plant: any) => count + (plant.journal?.length || 0), 0)}</strong><span>Check-ins</span></button>
       </nav>
       {proFirstRelease && <ProCheckIn newGrower={newGrower} plants={plants} tasks={tasks} onCheckPhoto={onCheckPhoto} onAddPlant={onAddPlant} onOpenJournal={onOpenJournal} onNavigateToPlant={onNavigateToPlant} />}
-      {proFirstRelease && onCheckPhoto && <button onClick={onCheckPhoto} className="journey-primary mb-5">Check a plant photo</button>}
+      {proFirstRelease && onCheckPhoto && !planWantsPhoto(plants, newGrower) && <button onClick={onCheckPhoto} className="journey-primary mb-5">Check a plant photo</button>}
+      {proFirstRelease && onOpenGuide && <button type="button" className="guide-entry" data-testid="guide-entry" onClick={() => onOpenGuide(stage?.key || null)}><span aria-hidden="true"><BookOpen size={22} /></span><span><strong>{stage ? `What to do in the ${stage.name.toLowerCase()} stage` : "Your seed-to-harvest guide"}</strong><small>{stage ? "Light, water, humidity, and what to watch for." : newGrower ? "What you need, and what to do at every stage." : "What to do at every stage, and when to move on."}</small></span><ArrowRight size={18} aria-hidden="true" /></button>}
       <h2 className="font-bold text-lg mb-3">Today’s tasks</h2>
       <div className="space-y-3">{pending.map(row)}</div>
       {!pending.length && (
@@ -69,7 +75,7 @@ export default function Home({
           <h2 className="font-bold">You're caught up</h2>
           <p className="text-sm text-gray-600 mt-1">
             {upcoming
-              ? `${upcoming} upcoming tasks in Journal.`
+              ? `${upcoming} upcoming ${upcoming === 1 ? "task" : "tasks"} in Journal.`
               : "Capture what changed today with a note, or plan your next task in Journal."}
           </p>
         </div>
