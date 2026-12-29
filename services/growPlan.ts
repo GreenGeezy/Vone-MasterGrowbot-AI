@@ -75,3 +75,13 @@ export function previousCheck(plant: any, now = Date.now()): PlanCheck | null {
   const earlier = planChecks(plant).filter(check => dayIndex(check.at) < dayIndex(now));
   return earlier.length ? earlier[earlier.length - 1] : null;
 }
+
+/** The growth stage named by the newest saved report on any plant. */
+export function latestStage(plants: any[]): string | null {
+  let newest = { at: -Infinity, stage: null as string | null };
+  for (const plant of plants || []) for (const entry of plant?.journal || []) {
+    const stage = entry?.diagnosisData?.growthStage, at = entryTime(entry);
+    if (typeof stage === 'string' && Number.isFinite(at) && at > newest.at) newest = { at, stage };
+  }
+  return newest.stage;
+}

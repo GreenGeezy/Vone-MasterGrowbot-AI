@@ -1,53 +1,46 @@
 import { describe, expect, it, vi } from 'vitest';
-import { noteSavedReport, requestSavedReportReview, REVIEW_STATE_KEY, LEGACY_REVIEW_STATE_KEY } from './analysisReview';
+import { noteSavedReport, requestSavedReportReview, reviewDue, REVIEW_STATE_KEY, LEGACY_REVIEW_STATE_KEY } from './analysisReview';
 
+const DAY = 86400000, START = Date.UTC(2027, 0, 1);
 function storage(seed: Record<string, string> = {}) {
   const values = new Map(Object.entries(seed));
   return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
 }
-const save = (s: ReturnType<typeof storage>) => noteSavedReport(s, 'android');
+const save = (s: any, times = 1) => { for (let i = 0; i < times; i++) noteSavedReport(s, 'android'); };
+const ask = (s: any, request: any, now = START) => requestSavedReportReview(s, 'android', request, now);
 
 describe('Google Play review request after saved reports', () => {
-  it('asks after the first saved report', () => {
-    const s = storage();
-    expect(save(s)).toBe(true);
+  it('asks after the 1st, 4th and 10th saved report, with days between, and never more', async () => {
+    const s = storage(), request = vi.fn().mockResolvedValue(undefined);
+    expect(await ask(s, request)).toBe(false); save(s); expect(await ask(s, request)).toBe(true);
+    save(s, 2); expect(await ask(s, request, START + 9 * DAY)).toBe(false);
+    save(s); expect(await ask(s, request, START + DAY)).toBe(false); expect(await ask(s, request, START + 4 * DAY)).toBe(true);
+    save(s, 6); expect(await ask(s, request, START + 10 * DAY)).toBe(false); expect(await ask(s, request, START + 30 * DAY)).toBe(true);
+    save(s, 50); expect(await ask(s, request, START + 900 * DAY)).toBe(false); expect(request).toHaveBeenCalledTimes(3);
   });
   it('never counts web or iOS use or invokes their review bridge', async () => {
-    const s = storage(); const request = vi.fn();
-    for (const platform of ['web', 'ios']) {
-      expect(noteSavedReport(s, platform)).toBe(false);
-      expect(await requestSavedReportReview(s, platform, request)).toBe(false);
-    }
+    const s = storage(), request = vi.fn();
+    for (const platform of ['web', 'ios']) { noteSavedReport(s, platform); expect(await requestSavedReportReview(s, platform, request)).toBe(false); }
     expect(s.getItem(REVIEW_STATE_KEY)).toBeNull(); expect(request).not.toHaveBeenCalled();
   });
-  it('requests once, including concurrent calls and later saves', async () => {
-    const s = storage(); const request = vi.fn().mockResolvedValue(undefined);
-    await requestSavedReportReview(s, 'android', request); expect(request).not.toHaveBeenCalled();
-    save(s);
-    await Promise.all([requestSavedReportReview(s, 'android', request), requestSavedReportReview(s, 'android', request)]);
-    expect(request).toHaveBeenCalledTimes(1);
-    expect(save(s)).toBe(false);
+  it('asks once when two screens close together', async () => {
+    const s = storage(), request = vi.fn().mockResolvedValue(undefined); save(s);
+    await Promise.all([ask(s, request), ask(s, request)]); expect(request).toHaveBeenCalledTimes(1);
   });
-  it('retains eligibility when the user leaves before the request', () => {
-    const s = storage(); expect(save(s)).toBe(true);
-    expect(save(s)).toBe(true);
+  it('contains a native failure and does not nag on the next save', async () => {
+    const s = storage(); save(s);
+    expect(await ask(s, vi.fn().mockRejectedValue(new Error('Play unavailable')))).toBe(false);
+    save(s); expect(reviewDue(s, START + 60 * DAY)).toBe(false);
   });
-  it('contains native failure and does not nag on the next save', async () => {
-    const s = storage(); save(s); save(s);
-    const request = vi.fn().mockRejectedValue(new Error('Play unavailable'));
-    await expect(requestSavedReportReview(s, 'android', request)).resolves.toBe(false);
-    expect(save(s)).toBe(false);
-  });
-  it('does not re-prompt users an earlier build already asked', () => {
-    const asked = storage({ [LEGACY_REVIEW_STATE_KEY]: JSON.stringify({ successCount: 3, requested: true }) });
-    save(asked); expect(save(asked)).toBe(false);
-    const notAsked = storage({ [LEGACY_REVIEW_STATE_KEY]: JSON.stringify({ successCount: 1, requested: false }) });
-    save(notAsked); expect(save(notAsked)).toBe(true);
+  it('counts a request from an earlier build', () => {
+    for (const seed of [{ [LEGACY_REVIEW_STATE_KEY]: '{"successCount":3,"requested":true}' }, { [REVIEW_STATE_KEY]: '{"saves":1,"requested":true}' }]) {
+      const s = storage(seed as any); save(s); expect(reviewDue(s, START)).toBe(false); save(s, 3); expect(reviewDue(s, START)).toBe(true);
+    }
+    const notAsked = storage({ [LEGACY_REVIEW_STATE_KEY]: '{"successCount":1,"requested":false}' }); save(notAsked); expect(reviewDue(notAsked, START)).toBe(true);
   });
   it('contains corrupt or unavailable storage and never calls the bridge', async () => {
     for (const s of [storage({ [REVIEW_STATE_KEY]: '{broken' }), storage({ [LEGACY_REVIEW_STATE_KEY]: '{broken' }), { getItem: () => { throw Error('Denied'); }, setItem: () => {} }, { getItem: () => null, setItem: () => { throw Error('Full'); } }]) {
-      expect(save(s)).toBe(false);
-      const request = vi.fn(); await requestSavedReportReview(s, 'android', request); expect(request).not.toHaveBeenCalled();
+      const request = vi.fn(); expect(() => save(s)).not.toThrow(); await ask(s, request); expect(request).not.toHaveBeenCalled();
     }
   });
 });

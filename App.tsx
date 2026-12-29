@@ -16,7 +16,11 @@ import StrainSearch from "./screens/StrainSearch";
 import Journal from "./screens/Journal";
 import Profile from "./screens/Profile";
 import Paywall from "./screens/Paywall";
-import { STRAIN_DATABASE } from "./data/strains";
+import GrowGuide from "./screens/GrowGuide";
+import { localDate } from "./services/taskRequest";
+import { STARTER_PLANT } from "./services/starterPlant";
+import { latestStage } from "./services/growPlan";
+import { stageKey, type StageKey } from "./services/stageTargets";
 import { pressOnScreenBack } from "./services/androidBack";
 import { hasReviewAccess } from "./services/reviewAccess";
 import GetStartedTutorial, { TUTORIAL_VERSION } from "./screens/GetStartedTutorial";
@@ -126,6 +130,9 @@ const App: React.FC = () => {
   const [showTutorial, setShowTutorial] = useState(false);
   const isAuthProcessing = useRef(false);
   const hasLoadedUserData = useRef(false);
+  /** The guide opens over the current screen, so an open report is still there afterwards. */
+  const [guide, setGuide] = useState<{ stage: StageKey | null } | null>(null);
+  const [checkRun, setCheckRun] = useState(0);
 
   // --- Initialization: Local-first startup, backend/subscription verification second ---
   useEffect(() => {
@@ -358,7 +365,7 @@ const App: React.FC = () => {
     const loaded = (await userDataLoad.current)?.[0]?.id;
     if (loaded) return loaded;
     // A first photo check can come before a first plant was chosen. It still needs a place in the journal.
-    const plant = await createPlantRecord(STRAIN_DATABASE[0]);
+    const plant = await createPlantRecord(STARTER_PLANT);
     if (plant) setPlants((prev) => prev.length ? prev : [plant]);
     return plant?.id;
   };
@@ -396,7 +403,8 @@ const App: React.FC = () => {
     runLoadUserDataInBackground();
   };
 
-  const handleAddJournalEntry = async (entry: any, plantIdOverride?: string) =>
+  /** stay: true saves without leaving the screen, for reports that save themselves. */
+  const handleAddJournalEntry = async ({ stay = false, ...entry }: any, plantIdOverride?: string) =>
     runAction("new-entry", async () => {
       const targetPlantId = plantIdOverride || entry.plantId || await firstPlantId();
       if (!targetPlantId) throw new Error("Select a plant first");
@@ -415,7 +423,7 @@ const App: React.FC = () => {
       );
       recordEvent('journal_saved','journal',{outcome:'persisted'});
       setJournalPlantId(targetPlantId);
-      setCurrentTab(AppScreen.JOURNAL);
+      if (!stay) setCurrentTab(AppScreen.JOURNAL);
       // A secondary diagnosis record must not make an already-saved note look lost.
       try {
         await saveDiagnosisReport(targetPlantId, newEntry, savedEntry.imageUri || savedEntry.image);
@@ -539,16 +547,18 @@ const App: React.FC = () => {
     setPlants((prev) => [...prev, newPlant]);
     handleAddTask(
       `Start journal for ${strain.name}`,
-      new Date().toISOString().split("T")[0],
+      localDate(),
       "user"
     );
   });
 
-  const completeTutorial = () => {
+  const checkPhoto = () => { setGuide(null); setCheckRun(run => run + 1); setCurrentTab(AppScreen.DIAGNOSE); };
+
+  const completeTutorial = (next?: 'photo') => {
     setShowTutorial(false);
-    // A first grow starts with choosing a strain. Replaying the guide later returns Home.
+    // A first grow starts with choosing a strain. Everyone else goes straight to their first photo.
     const pickStrain = Boolean(userProfile?.notStartedYet && !userProfile?.hasSeenTutorial && !plants.length);
-    setCurrentTab(pickStrain ? AppScreen.STRAINS : AppScreen.HOME);
+    setCurrentTab(pickStrain ? AppScreen.STRAINS : next === 'photo' ? AppScreen.DIAGNOSE : AppScreen.HOME);
     setFirstActionHint(pickStrain);
     handleUpdateProfile({ hasSeenTutorial: true, tutorialVersion: TUTORIAL_VERSION });
   };
@@ -738,7 +748,8 @@ const App: React.FC = () => {
               newGrower={Boolean(userProfile?.notStartedYet)}
               busyActions={busyActions}
               onOpenJournal={() => setCurrentTab(AppScreen.JOURNAL)}
-              onCheckPhoto={() => {setCurrentTab(AppScreen.DIAGNOSE);}}
+              onCheckPhoto={checkPhoto}
+              onOpenGuide={(stage: StageKey | null) => setGuide({ stage })}
               plants={plants}
               tasks={tasks}
               onToggleTask={handleToggleTask}
@@ -754,6 +765,10 @@ const App: React.FC = () => {
           )}
           {currentTab === AppScreen.DIAGNOSE && (
             browseSavedData ? <Paywall profile={userProfile} onClose={()=>setCurrentTab(AppScreen.JOURNAL)} onPurchase={handlePaywallPurchase} onSkip={()=>setCurrentTab(AppScreen.JOURNAL)}/> : <Diagnose
+              key={checkRun}
+              plants={plants}
+              onOpenGuide={(stage) => setGuide({ stage })}
+              onDone={() => setCurrentTab(AppScreen.HOME)}
               initialReport={firstReport}
               onInitialReportDone={() => { markFirstCheckOpened(); setFirstReport(null); }}
               onSaveToJournal={handleAddJournalEntry}
@@ -799,6 +814,7 @@ const App: React.FC = () => {
           )}
         </div>
 
+        {guide && <div className="guide-overlay"><GrowGuide initialStage={guide.stage} currentStage={stageKey(latestStage(plants))} onBack={() => setGuide(null)} onCheckPhoto={browseSavedData ? undefined : checkPhoto} /></div>}
         {firstActionHint && <div className="fixed top-[max(1rem,env(safe-area-inset-top))] left-4 right-4 z-[75] rounded-2xl border border-emerald-200 bg-white p-4 shadow-lg flex items-center gap-3" role="status"><span className="flex-1 text-sm text-emerald-950">{firstActionDetails(userProfile).hint}</span><button className="min-h-11 px-3 font-bold text-emerald-800" onClick={() => setFirstActionHint(false)}>Got it</button></div>}
         {actionError && (
           <div
@@ -816,7 +832,7 @@ const App: React.FC = () => {
         )}
         <BottomNav
           currentScreen={currentTab}
-          onNavigate={(tab) => {setCurrentTab(tab);}}
+          onNavigate={(tab) => {setGuide(null);setCurrentTab(tab);}}
         />
       </ErrorBoundary>
     </div>

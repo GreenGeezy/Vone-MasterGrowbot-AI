@@ -5,7 +5,7 @@ import JourneyFrame from '../components/JourneyFrame';
 import SampleReport from '../components/SampleReport';
 import WelcomeHero from '../components/WelcomeHero';
 import PaywallTestimonials from '../components/PaywallTestimonials';
-import { STRAIN_DATABASE } from '../data/strains';
+import { STRAIN_LIBRARY } from '../data/library';
 import { answerOnboarding, readOnboarding, writeOnboarding } from '../services/onboardingState';
 import { recordEvent } from '../services/conversionEvents';
 import { readTrialOffer } from '../services/trialOffer';
@@ -24,7 +24,7 @@ function questions(profile: Partial<UserProfile>): Question[] {
       { value: 'Expert', label: 'I’ve done plenty', detail: 'I want tools that keep up with me.', icon: Award }] },
     isNew
       ? { key: 'onboardingGoal', title: 'What would help you most?', description: 'We’ll start your plan there.', unsure: { value: 'explore', label: 'Not sure yet. Show me everything' }, options: [
-        { value: 'strain', label: 'Picking the right strain', detail: `Browse ${STRAIN_DATABASE.length} strains with THC, CBD, and terpenes.`, icon: Dna },
+        { value: 'strain', label: 'Picking the right strain', detail: `Browse ${STRAIN_LIBRARY.length} strains with THC, CBD, and terpenes.`, icon: Dna },
         { value: 'skills', label: 'Learning the basics', detail: 'Know what to look for before day one.', icon: Sprout },
         { value: 'health', label: 'Avoiding beginner mistakes', detail: 'Check a photo whenever something looks off.', icon: Leaf },
         { value: 'organize', label: 'Staying on track', detail: 'Tasks, photos, and notes in one place.', icon: BookOpen }] }

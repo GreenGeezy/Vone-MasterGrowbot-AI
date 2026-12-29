@@ -3,7 +3,8 @@ import { persistedTaskId, taskRequest } from './taskRequest';
 import { ensureProfileForCurrentUser, supabase } from './supabaseClient';
 import { isTransientPersistenceError, logOperationError } from './diagnostics';
 import { GrowTask, Plant, Strain } from '../types';
-import { STRAIN_DATABASE } from '../data/strains';
+import { STRAIN_LIBRARY } from '../data/library';
+import { STARTER_PLANT } from './starterPlant';
 import { formatStrainValue } from '../utils/strainSearch';
 import sproutIcon from '../src/assets/images/sprout-icon.png';
 import { fitPhoto } from './photoSize';
@@ -129,7 +130,7 @@ const mapTaskRow = (row: any): GrowTask => ({
 });
 
 const mapPlantRow = (row: any, journal: any[], tasks: GrowTask[], streak: number): Plant => {
-  const strainDetails = row.strain_details || STRAIN_DATABASE.find(s => s.name === row.strain);
+  const strainDetails = row.strain_details || STRAIN_LIBRARY.find(s => s.name === row.strain);
   return {
     id: row.id,
     name: row.name || `My ${row.strain || 'Plant'}`,
@@ -288,7 +289,7 @@ export const createPlantRecord = async (strain: any): Promise<Plant | null> => {
   const localPlant: Plant = {
     id: `local_plant_${Date.now()}`,
     name: `My ${strain.name || 'Plant'}`,
-    strain: strain.name || 'Generic',
+    strain: strain.strain || strain.name || 'Generic',
     strainDetails: strain,
     stage: 'Seedling',
     healthScore: 100,
@@ -352,7 +353,7 @@ export const loadGrowData = async (streak: number, withStarterPlant = true): Pro
   }
 
   if ((!plantRows || plantRows.length === 0) && withStarterPlant) {
-    const created = await createPlantRecord(STRAIN_DATABASE[0]);
+    const created = await createPlantRecord(STARTER_PLANT);
     plantRows = created && !created.id.startsWith('local_') ? [{
       id: created.id,
       name: created.name,
@@ -406,6 +407,8 @@ export const saveJournalEntry = async (entry: {
     created_at: new Date().toISOString()
   };
 
+  // The first plant can still be waiting for a connection. Its finished report waits with it and uploads after the plant.
+  if (session && entry.plant_id?.startsWith('local_') && entry.entry_type === 'diagnosis') return keepLocal(STORAGE_KEYS.JOURNAL, newEntry);
   if (!session || entry.plant_id?.startsWith('local_')) throw new Error('Reconnect and select a saved plant before saving. Your draft is still available.');
 
   const profile = await ensureProfileForCurrentUser();

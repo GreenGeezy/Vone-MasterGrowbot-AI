@@ -1,23 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, BookOpen, Dna, Share2, Check } from 'lucide-react';
+import { Camera, BookOpen, LineChart, Check } from 'lucide-react';
 import JourneyFrame from '../components/JourneyFrame';
 import Growbot from '../components/Growbot';
+import { STRAIN_LIBRARY } from '../data/library';
+import { AUTOFLOWERS } from '../data/autoflowers';
 export const TUTORIAL_VERSION = 1;
 
 const steps = [
-  {title:'Turn a photo into next checks.',description:'Open Plant Health and choose a clear plant photo. Add your strain and setup, then review the AI’s observations and suggested checks.',icon:Camera,items:['Use a well-lit photo with the affected area visible.','Read the priority action and supporting details.','Save the report to start your 7-day grow plan.']},
-  {title:'Build your grow record.',description:'Keep photos and notes for each plant in Journal. Add tasks for the care you want to remember.',icon:BookOpen,items:['Add a plant from the strain library.','Save a short note about what changed.','Come back for a follow-up and compare your records.']},
-  {title:'Get to know your strain.',description:'Open Strains to search your included reference library. Use it alongside your own observations as your grow develops.',icon:Dna,items:['Search by strain name or browse the library.','Read the available growing information.','Add the strain to start a plant record.']},
-  {title:'Invite a second look.',description:'Your plant health reports are shareable. Tap Share Analysis to preview your card and choose where to share it.',icon:Share2,items:['Review the card before sharing.','Choose whether to include your plant photo.','Return to Home for your plants, tasks, and check-ins.']},
+  {title:'Check your first plant.',description:'Take one photo. In a few seconds you get a health score, the main finding, and what to do next.',icon:Camera,items:['Show the problem leaf up close, in normal light.','Follow the steps, starting with the first one.','Every report saves to your journal by itself.']},
+  {title:'Watch it change for 7 days.',description:'Take a new photo of the same plant and see its score next to the last one.',icon:LineChart,items:['Five quick check-ins in your first week.','Turn on a reminder for the next photo if you want one.','Compare day 1 with day 7, side by side.']},
+  {title:'Know what every stage needs.',description:'Your guide covers seed to harvest: what to do, what to watch for, and when to move on.',icon:BookOpen,items:['Light, water, humidity, and feeding for each stage.',`${STRAIN_LIBRARY.length} strains, with ${AUTOFLOWERS.length} autoflowers and their days to harvest.`,'Tasks and notes for every plant.']},
 ];
-/** Without a plant yet, the strain library and the journal come before the photo check. */
-const firstGrowOrder=[2,1,0,3].map(index=>steps[index]);
-export default function GetStartedTutorial({onComplete,newGrower=false}:{onComplete:()=>void;newGrower?:boolean}) {
+/** Without a plant yet, the guide comes before the photo check. */
+const firstGrowOrder=[2,0,1].map(index=>steps[index]);
+export default function GetStartedTutorial({onComplete,newGrower=false}:{onComplete:(next?:'photo')=>void;newGrower?:boolean}) {
   const [step,setStep]=useState(0);
   const order=newGrower?firstGrowOrder:steps;
   const current=order[step];const Icon=current.icon;
   useEffect(()=>{document.querySelector<HTMLElement>('.journey-main h1')?.focus();},[step]);
-  return <JourneyFrame key={step} title={current.title} description={current.description} onBack={step?()=>setStep(value=>value-1):undefined} action={step===steps.length-1?'Open my dashboard':'Next'} onAction={()=>step===steps.length-1?onComplete():setStep(value=>value+1)} footer={<button className="journey-text-button" onClick={onComplete}>Skip tutorial</button>}>
+  return <JourneyFrame key={step} title={current.title} description={current.description} onBack={step?()=>setStep(value=>value-1):undefined} action={step<steps.length-1?'Next':newGrower?'Pick My First Strain':'Check My First Plant'} onAction={()=>step===steps.length-1?onComplete('photo'):setStep(value=>value+1)} footer={<button className="journey-text-button" onClick={()=>onComplete()}>{step===steps.length-1?'Look around first':'Skip tutorial'}</button>}>
     <div className="tutorial-progress" role="progressbar" aria-label="Getting started" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={step+1}><span style={{width:`${(step+1)/steps.length*100}%`}}/></div>
     <p className="tutorial-step">{step+1} of {steps.length}</p>
     <div className="tutorial-art" aria-hidden="true"><Growbot size="xl" mood="happy"/><span><Icon size={38}/></span></div>

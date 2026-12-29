@@ -1,46 +1,50 @@
 import { Capacitor } from '@capacitor/core';
 
 /**
- * Ask Google Play for a rating after the first report a grower chooses to save:
- * a moment of completed work, never mid-reading, during onboarding, or on a paywall.
- * Technical trigger only. Never selected by plant health, score, or sentiment.
+ * Asks Google Play for a rating when a grower closes a saved report: a moment of finished work,
+ * never mid-reading, in onboarding, or on a paywall. Counted by saved reports only.
+ * Never selected by plant health, score, or sentiment. Google decides whether the sheet appears.
  */
 type ReviewStorage = Pick<Storage, 'getItem' | 'setItem'>;
-interface ReviewState { saves: number; requested: boolean }
+interface ReviewState { saves: number; asks: number; askedAt: number }
 export const REVIEW_STATE_KEY = 'android_saved_report_review_v2';
 /** Builds up to 2.0 asked after the third completed analysis. */
 export const LEGACY_REVIEW_STATE_KEY = 'android_analysis_review_v1';
-export const REVIEW_SAVE_DELAY_MS = 1_500;
-const REQUIRED_SAVES = 1;
+export const REVIEW_SAVE_DELAY_MS = 1_200;
+const DAY = 24 * 3600 * 1000;
+/** After the 1st, 4th and 10th saved report, with days between. Three requests per install at most. */
+const ASKS = [{ saves: 1, wait: 0 }, { saves: 4, wait: 3 * DAY }, { saves: 10, wait: 21 * DAY }];
 
 function readState(storage: ReviewStorage): ReviewState {
+  const whole = (value: unknown) => {
+    if (value === undefined) return 0;
+    if (!Number.isSafeInteger(value) || (value as number) < 0) throw new Error('Invalid review state');
+    return value as number;
+  };
   const raw = storage.getItem(REVIEW_STATE_KEY);
   if (raw) {
-    const state = JSON.parse(raw) as ReviewState;
-    if (!Number.isSafeInteger(state.saves) || state.saves < 0 || typeof state.requested !== 'boolean') {
-      throw new Error('Invalid review state');
-    }
-    return state;
+    const state = JSON.parse(raw);
+    // Before 2.4 there was a single request per install, stored as requested: true.
+    return { saves: whole(state.saves), asks: whole(state.asks) || (state.requested === true ? 1 : 0), askedAt: whole(state.askedAt) };
   }
-  // Anyone an earlier build already asked is not asked again.
   const legacy = storage.getItem(LEGACY_REVIEW_STATE_KEY);
-  const requested = legacy ? (JSON.parse(legacy) as { requested?: unknown }).requested === true : false;
-  return { saves: 0, requested };
+  return { saves: 0, asks: legacy && JSON.parse(legacy).requested === true ? 1 : 0, askedAt: 0 };
 }
 
-/** Count a saved report. Returns true when a review request is now due. */
-export function noteSavedReport(storage?: ReviewStorage, platform = Capacitor.getPlatform()): boolean {
-  if (platform !== 'android') return false;
+export function noteSavedReport(storage?: ReviewStorage, platform = Capacitor.getPlatform()): void {
+  if (platform !== 'android') return;
   try {
     const store = storage ?? localStorage;
     const state = readState(store);
-    state.saves = Math.min(REQUIRED_SAVES, state.saves + 1);
-    store.setItem(REVIEW_STATE_KEY, JSON.stringify(state));
-    return state.saves >= REQUIRED_SAVES && !state.requested;
-  } catch {
-    // Storage failure must never affect saving or cause repeated prompts.
-    return false;
-  }
+    store.setItem(REVIEW_STATE_KEY, JSON.stringify({ ...state, saves: state.saves + 1 }));
+  } catch { /* Storage failure must never affect saving or cause repeated prompts. */ }
+}
+
+export function reviewDue(storage?: ReviewStorage, now = Date.now()): boolean {
+  try {
+    const state = readState(storage ?? localStorage), next = ASKS[state.asks];
+    return Boolean(next) && state.saves >= next.saves && now - state.askedAt >= next.wait;
+  } catch { return false; }
 }
 
 export async function requestSavedReportReview(
@@ -50,14 +54,14 @@ export async function requestSavedReportReview(
     const { InAppReview } = await import('@capacitor-community/in-app-review');
     await InAppReview.requestReview();
   },
+  now = Date.now(),
 ): Promise<boolean> {
-  if (platform !== 'android') return false;
+  if (platform !== 'android' || !reviewDue(storage, now)) return false;
   try {
     const store = storage ?? localStorage;
     const state = readState(store);
-    if (state.requested || state.saves < REQUIRED_SAVES) return false;
-    // Claim before awaiting the native bridge: one attempt, including failures/quota suppression.
-    store.setItem(REVIEW_STATE_KEY, JSON.stringify({ ...state, requested: true }));
+    // Claim before awaiting the native bridge, so two screens closing at once cannot ask twice.
+    store.setItem(REVIEW_STATE_KEY, JSON.stringify({ ...state, asks: state.asks + 1, askedAt: now }));
     await request();
     // The API cannot tell us whether a dialog appeared or a review was submitted.
     return true;

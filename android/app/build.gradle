@@ -13,8 +13,8 @@ android {
         minSdk rootProject.ext.minSdkVersion
         targetSdk rootProject.ext.targetSdkVersion
         // Increment for each Google Play release.
-        versionCode 165
-        versionName "2.3.1"
+        versionCode 166
+        versionName "2.4.0"
         // This is RevenueCat's public, platform-specific Google client key.
         buildConfigField "String", "REVENUECAT_ANDROID_API_KEY", '"goog_kqOynvNRCABzUPrpfyFvlMvHUna"'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

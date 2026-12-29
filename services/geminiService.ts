@@ -14,6 +14,14 @@ export interface ExtendedDiagnosisResult extends DiagnosisResult {
   preventionTips?: string[];
   /** What the AI could see in the photo, in one sentence. */
   evidence?: string;
+  /** The next most likely cause and one simple check that tells the two apart. */
+  alsoCheck?: { cause: string; how: string };
+  /** What the grower should see on the plant if the steps are working. */
+  goodSign?: string;
+  /** When a new photo is worth taking. */
+  recheckDays?: number;
+  /** Where this plant grows, kept with the report so it reads the same in the journal. */
+  growMethod?: 'Indoor' | 'Outdoor' | 'Greenhouse';
 }
 
 // --- Helpers ---
@@ -59,14 +67,41 @@ export async function diagnosePlant(
 
   // Strict JSON Prompt
   const prompt = `
-    Analyze this plant image strictly.
-    Analyze the image for abiotic environmental stress. Determine the PRIORITY issue among:
+    Analyze this plant image strictly and RIGOROUSLY. Accuracy matters more than confidence.
+
+    STEP 1 — GROWTH STAGE DETERMINATION (choose exactly one based on VISIBLE evidence):
+    - "Seedling": cotyledons visible or fewer than 3 sets of true leaves, no branching.
+    - "Vegetative": actively producing fan leaves and nodes, NO pistils/hairs, NO bud sites forming.
+    - "Early Flower": white pistils emerging at nodes, calyxes just starting to form, little to no visible trichomes, buds small and wispy.
+    - "Late Flower": dense buds formed, majority of pistils still white or just starting to turn orange/brown (under 50%), trichomes present but mostly clear to milky.
+    - "Harvest": clear harvest indicators present — ≥70% pistils darkened/curled in, calyxes swollen, trichomes cloudy/milky (some amber), fan leaves often yellowing (senescence).
+
+    STEP 2 — HARVEST WINDOW (must be consistent with Step 1):
+    Base the estimate on VISIBLE indicators, not generic strain timelines:
+    - Pistil color: mostly white = far (6+ weeks). 30–50% darkened = mid (3–5 weeks). 50–70% darkened = close (1–3 weeks). 70%+ darkened with curl-in = NOW (0–7 days).
+    - Trichome color (if visible): all clear = not ready. Mostly cloudy/milky = peak THC window. Amber appearing = harvest now for couchlock, past peak for head-high.
+    - Calyx swelling + fan leaf yellowing = harvest imminent.
+    Output format examples: "Harvest Now (0–7 days)", "1–2 Weeks", "3–5 Weeks", "6–8 Weeks", or "N/A" if stage is Seedling/Vegetative.
+    If the image does not clearly show buds/pistils/trichomes, output "Insufficient detail — retake close-up of top cola" instead of guessing.
+
+    STEP 3 — PRIORITY ISSUE (abiotic environmental stress):
     1. Lighting (Bleaching/Stretching)
     2. Temperature (Heat Stress/Tacoing)
     3. Humidity (Mold/Droop)
-    If no stress is visible, the priority is 'Optimal'.
+    4. Nutrient deficiency/toxicity (if visible leaf symptoms)
+    If no stress is visible, diagnosis is 'Healthy' and priority is 'Optimal'.
+    Tell look-alikes apart before you decide:
+    - Phosphorus or potassium: potassium burns a narrow, even yellow-then-brown rim while the rest of the leaf stays clean. Phosphorus also has dark olive, grey-brown or bronze patches spreading across the leaf itself, often next to older leaves that have already dried up.
+    - Magnesium or nitrogen: with nitrogen the veins fade along with the leaf. If any green is left along the veins or midrib of a yellow older leaf, it is magnesium.
+    - Magnesium or iron: magnesium starts on older, lower leaves. Iron starts on the newest leaves at the growing tip.
+    - Overfeeding or potassium: overfeeding burns only the very tips of otherwise dark green leaves.
 
-    REQUIRED OUTPUT (JSON ONLY):
+    STEP 4 — CONFIDENCE: Lower your confidence score if the image is blurry, poorly lit, too far away, or shows only leaves without buds when assessing harvest.
+
+    STEP 5 — WORDING: Write for a home grower. Each fix step is one action in one or two short sentences: what to do, how much or how often, and what to look for. Never tell the grower to buy a branded product.
+    "alsoCheck": if the plant is healthy, use the most likely problem to watch for at this stage. "recheckDays": 1 or 2 when severity is high, 2 or 3 when medium, 3 to 7 when low.
+
+    REQUIRED OUTPUT (JSON ONLY, no prose, no markdown fences):
     {
       "diagnosis": "Precise identification of the main issue (or 'Healthy')",
       "severity": "low" | "medium" | "high",
@@ -74,11 +109,14 @@ export async function diagnosePlant(
       "healthLabel": "Struggling" | "Poor" | "Suboptimal" | "Average" | "Good" | "Great" | "Thriving",
       "growthStage": "Seedling" | "Vegetative" | "Early Flower" | "Late Flower" | "Harvest",
       "confidence": 0-100,
-      "topAction": "The single most important immediate action",
+      "topAction": "The single most important thing to do today. One plain sentence under 20 words, starting with a verb",
       "fixSteps": ["Step 1", "Step 2", "Step 3"],
+      "alsoCheck": { "cause": "The next most likely cause, 2 to 5 words", "how": "One simple check the grower can do at home that tells it apart from the diagnosis, under 25 words" },
+      "goodSign": "What the grower should see on the plant if this is working, and roughly when, under 25 words",
+      "recheckDays": 1-7,
       "preventionTips": ["Proactive tip 1", "Proactive tip 2"],
       "yieldEstimate": "Estimate dry weight or 'N/A' if veg",
-      "harvestWindow": "Predicted time to harvest (e.g. '3-4 Weeks') or 'N/A'",
+      "harvestWindow": "Evidence-based window per Step 2 rules, or 'N/A' for veg/seedling, or 'Insufficient detail' if image lacks harvest indicators",
       "nutrientTargets": { "ec": "1.8", "ph": "6.0" },
       "environmentTargets": { "vpd": "1.2", "temp": "75F", "rh": "45%" },
       "environmentSummary": "Light Stress (Adjust Intensity) | Heat Risk (Check Venting) | High Humidity (Risk) | Optimal Climate",
@@ -146,9 +184,15 @@ export async function diagnosePlant(
     const jsonString = rawText.replace(/```json|```/g, '').trim();
     const result: ExtendedDiagnosisResult = JSON.parse(jsonString);
 
-    const { evidence, ...report } = result;
+    const { evidence, alsoCheck, goodSign, recheckDays, ...report } = result;
+    const line = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+    const cause = line(alsoCheck?.cause, 80), how = line(alsoCheck?.how, 260);
+    const days = Math.round(Number(recheckDays));
     return {
       ...report,
+      ...(cause && how ? { alsoCheck: { cause, how } } : {}),
+      ...(line(goodSign, 260) ? { goodSign: line(goodSign, 260) } : {}),
+      ...(days >= 1 && days <= 14 ? { recheckDays: days } : {}),
       ...(typeof evidence === 'string' && evidence.trim() ? { evidence: evidence.trim().slice(0, 300) } : {}),
       severity: result.severity || 'low',
       healthScore: result.healthScore ?? 80,

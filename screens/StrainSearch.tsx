@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Plus, X, Camera, Sparkles, Sprout, ChevronRight } from 'lucide-react';
-import { STRAIN_DATABASE } from '../data/strains';
+import { STRAIN_LIBRARY } from '../data/library';
 import { getCustomStrains, saveCustomStrain, uploadImage } from '../services/dbService';
 import { getStrainInsights } from '../services/geminiService';
 import { Strain } from '../types';
@@ -17,7 +17,7 @@ interface StrainSearchProps {
 
 const StrainSearch: React.FC<StrainSearchProps> = ({ onAddPlant }) => {
     const [searchQuery, setSearchQuery] = useState('');
-    const [activeTab, setActiveTab] = useState<'All' | 'Custom'>('All');
+    const [activeTab, setActiveTab] = useState<'All' | 'Autoflower' | 'Indica' | 'Sativa' | 'Hybrid'>('All');
     const [customStrains, setCustomStrains] = useState<Strain[]>([]);
 
     // Modals
@@ -39,9 +39,9 @@ const StrainSearch: React.FC<StrainSearchProps> = ({ onAddPlant }) => {
     };
 
     const filteredStrains = [
-        ...(activeTab === 'All' ? STRAIN_DATABASE : []),
+        ...STRAIN_LIBRARY,
         ...customStrains
-    ].filter(s => matchesStrainSearch(s, searchQuery));
+    ].filter(s => (activeTab === 'All' || (activeTab === 'Autoflower' ? s.autoflower : s.type === activeTab)) && matchesStrainSearch(s, searchQuery));
 
     // --- ACTIONS ---
 
@@ -104,10 +104,11 @@ const StrainSearch: React.FC<StrainSearchProps> = ({ onAddPlant }) => {
                 </div>
                 <div className="min-w-0">
                     <h3 className="font-black text-gray-900 leading-tight break-words">{strain.name}</h3>
-                    <p className="text-[10px] font-bold text-gray-400 uppercase mt-1">{strain.type}</p>
+                    <p className="text-[10px] font-bold text-gray-500 uppercase mt-1">{strain.type}{strain.autoflower ? ' · Autoflower' : ''}</p>
                     <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1 text-[11px] font-bold text-gray-700">
                         {strain.thc_level && strain.thc_level !== 'Not established' && <span><span className="text-gray-400">Reported THC</span> {strain.thc_level}</span>}
-                        {strain.cbd_level && strain.cbd_level !== 'Not established' && <span><span className="text-gray-400">Reported CBD</span> {strain.cbd_level}</span>}
+                        {strain.cbd_level && strain.cbd_level !== 'Not established' && !strain.autoflower && <span><span className="text-gray-400">Reported CBD</span> {strain.cbd_level}</span>}
+                        {strain.days_to_harvest && <span><span className="text-gray-400">Harvest</span> {strain.days_to_harvest.replace(/ from .*/, '')}</span>}
                     </div>
                 </div>
                 <ChevronRight size={20} className="text-gray-300" />
@@ -141,6 +142,10 @@ const StrainSearch: React.FC<StrainSearchProps> = ({ onAddPlant }) => {
                 <button onClick={() => setShowAddModal(true)} className="w-12 h-12 bg-gray-900 text-white rounded-xl flex items-center justify-center shadow-lg active:scale-95 transition-transform">
                     <Plus size={24} />
                 </button>
+            </div>
+
+            <div className="strain-filters" role="group" aria-label="Strain type">
+                {(['All', 'Autoflower', 'Indica', 'Sativa', 'Hybrid'] as const).map(tab => <button key={tab} type="button" aria-pressed={activeTab === tab} onClick={() => setActiveTab(tab)}>{tab === 'Autoflower' ? 'Autoflowers' : tab}</button>)}
             </div>
 
             {/* 3. List */}

@@ -76,5 +76,10 @@ describe('Android store rules', () => {
     const size = (rule: string) => Number(new RegExp(rule + ' \\{[^}]*font-size:([.\\d]+)rem').exec(source('styles.css'))![1]);
     expect(size('\\.paywall-price strong')).toBeGreaterThan(1); expect(size('\\.paywall-price strong')).toBeGreaterThan(size('\\.paywall-price'));
   });
-  it('has no way to send notifications', () => { expect(source('package.json')).not.toMatch(/local-notifications|push-notifications/); });
+  it('sends no push messages, and only one reminder a grower asked for', () => {
+    expect(source('package.json')).not.toMatch(/push-notifications|firebase-messaging/);
+    const files = ['App.tsx', 'screens', 'components', 'services'].flatMap(place => place.endsWith('.tsx') ? [place] : fs.readdirSync(new URL('../' + place, import.meta.url)).filter(name => /\.tsx?$/.test(name) && !name.includes('.test.')).map(name => place + '/' + name));
+    expect(files.filter(file => source(file).includes('@capacitor/local-notifications'))).toEqual(['services/recheckReminder.ts']);
+    expect(source('services/recheckReminder.ts').replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/trial|price|subscri|\bpro\b/i);
+  });
 });
