@@ -187,14 +187,14 @@ const App: React.FC = () => {
         "[App] launch URL check"
       )
         .then((launchUrl) => {
-          if (launchUrl?.url && launchUrl.url.includes("code=")) {
+          if (launchUrl?.url && !launchUrl.url.startsWith("mastergrowbot:") && launchUrl.url.includes("code=")) {
             handleAuthDeepLink(launchUrl.url);
           }
         })
         .catch((e) => console.warn("[App] Launch URL check skipped:", e));
 
       void CapacitorApp.addListener("appUrlOpen", async (data) => {
-        if (data.url.includes("code=")) {
+        if (!data.url.startsWith("mastergrowbot:") && data.url.includes("code=")) {
           handleAuthDeepLink(data.url);
         }
       })
